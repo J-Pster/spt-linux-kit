@@ -46,6 +46,21 @@ pub struct AppStatus {
     pub has_bsg_runner: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LauncherSettingsDto {
+    pub exists: bool,
+    pub prefix_path: String,
+    pub umu_path: String,
+    pub launch_settings: String,
+    pub proton_version: String,
+    pub available_protons: Vec<String>,
+    pub game_mode: bool,
+    pub clear_cache_on_launch: bool,
+    pub minimize_on_launch: bool,
+    pub close_on_game_start: bool,
+    pub auto_connect_last_profile: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct LogLine {
     pub ts: String,
@@ -198,9 +213,19 @@ fn server_binary(spt_dir: &Path) -> PathBuf {
 
 fn launcher_binary(spt_dir: &Path) -> PathBuf {
     if cfg!(target_os = "windows") {
-        spt_dir.join("SPT.Launcher.exe")
+        let rt = spt_dir.join("SPT_Runtime").join("SPT.Launcher.exe");
+        if rt.exists() {
+            rt
+        } else {
+            spt_dir.join("SPT.Launcher.exe")
+        }
     } else {
-        spt_dir.join("SPT.Launcher.Linux")
+        let rt = spt_dir.join("SPT_Runtime").join("SPT.Launcher.Linux");
+        if rt.exists() {
+            rt
+        } else {
+            spt_dir.join("SPT.Launcher.Linux")
+        }
     }
 }
 
@@ -555,7 +580,8 @@ fn play_spt(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
         }
 
         emit_log(&app_clone, "ok", "Server ready. Opening SPT Launcher...");
-        match Command::new(&launcher).current_dir(&spt_path).spawn() {
+        let launcher_cwd = launcher.parent().unwrap_or(&spt_path);
+        match Command::new(&launcher).current_dir(launcher_cwd).spawn() {
             Ok(mut child) => {
                 let _ = child.wait();
                 emit_log(&app_clone, "info", "SPT Launcher closed.");
@@ -660,6 +686,181 @@ fn open_spt_folder(state: State<'_, AppState>) -> Result<(), String> {
     res.map(|_| ()).map_err(|e| e.to_string())
 }
 
+fn launcher_settings_path(spt_dir: &Path) -> PathBuf {
+    spt_dir
+        .join("SPT_Runtime")
+        .join("user")
+        .join("Launcher")
+        .join("LauncherSettings.json")
+}
+
+fn discover_protons(extra_dirs: &[String]) -> Vec<String> {
+    let mut dirs_to_scan: Vec<PathBuf> = extra_dirs.iter().map(PathBuf::from).collect();
+    if let Some(home) = dirs::home_dir() {
+        dirs_to_scan.push(home.join(".local/share/Steam/compatibilitytools.d"));
+        dirs_to_scan.push(home.join(".steam/root/compatibilitytools.d"));
+        dirs_to_scan.push(home.join(".steam/steam/steamapps/common"));
+    }
+
+    let mut found: Vec<String> = Vec::new();
+    for dir in dirs_to_scan {
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() && p.join("proton").exists() {
+                    let full = p.to_string_lossy().to_string();
+                    if !found.contains(&full) {
+                        found.push(full);
+                    }
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[tauri::command]
+fn get_launcher_settings(state: State<'_, AppState>) -> LauncherSettingsDto {
+    let cfg = state.config.lock().unwrap().clone();
+    let spt_path = PathBuf::from(&cfg.spt_dir);
+    let path = launcher_settings_path(&spt_path);
+
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return LauncherSettingsDto {
+            exists: false,
+            prefix_path: String::new(),
+            umu_path: "/usr/bin/umu-run".to_string(),
+            launch_settings: String::new(),
+            proton_version: String::new(),
+            available_protons: discover_protons(&[]),
+            game_mode: false,
+            clear_cache_on_launch: false,
+            minimize_on_launch: true,
+            close_on_game_start: false,
+            auto_connect_last_profile: false,
+        };
+    };
+
+    let val: serde_json::Value = serde_json::from_str(&raw).unwrap_or_default();
+    let extra_paths: Vec<String> = val["LinuxSettings"]["ProtonPaths"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    LauncherSettingsDto {
+        exists: true,
+        prefix_path: val["LinuxSettings"]["PrefixPath"].as_str().unwrap_or("").to_string(),
+        umu_path: val["LinuxSettings"]["UmuPath"].as_str().unwrap_or("/usr/bin/umu-run").to_string(),
+        launch_settings: val["LinuxSettings"]["LaunchSettings"].as_str().unwrap_or("").to_string(),
+        proton_version: val["LinuxSettings"]["ProtonVersion"].as_str().unwrap_or("").to_string(),
+        available_protons: discover_protons(&extra_paths),
+        game_mode: val["LinuxSettings"]["GameMode"].as_bool().unwrap_or(false),
+        clear_cache_on_launch: val["ClearCacheOnLaunch"].as_bool().unwrap_or(false),
+        minimize_on_launch: val["MinimizeOnLaunch"].as_bool().unwrap_or(true),
+        close_on_game_start: val["CloseOnGameStart"].as_bool().unwrap_or(false),
+        auto_connect_last_profile: val["AutoConnectLastProfile"].as_bool().unwrap_or(false),
+    }
+}
+
+#[tauri::command]
+fn save_launcher_settings(
+    app: AppHandle,
+    settings: LauncherSettingsDto,
+    state: State<'_, AppState>,
+) -> Result<LauncherSettingsDto, String> {
+    let cfg = state.config.lock().unwrap().clone();
+    let spt_path = PathBuf::from(&cfg.spt_dir);
+    let path = launcher_settings_path(&spt_path);
+
+    let mut val: serde_json::Value = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+
+    val["ClearCacheOnLaunch"] = serde_json::json!(settings.clear_cache_on_launch);
+    val["MinimizeOnLaunch"] = serde_json::json!(settings.minimize_on_launch);
+    val["CloseOnGameStart"] = serde_json::json!(settings.close_on_game_start);
+    val["AutoConnectLastProfile"] = serde_json::json!(settings.auto_connect_last_profile);
+
+    if cfg!(target_os = "linux") {
+        if !val["LinuxSettings"].is_object() {
+            val["LinuxSettings"] = serde_json::json!({});
+        }
+        val["LinuxSettings"]["PrefixPath"] = serde_json::json!(settings.prefix_path.trim());
+        val["LinuxSettings"]["UmuPath"] = serde_json::json!(settings.umu_path.trim());
+        val["LinuxSettings"]["LaunchSettings"] = serde_json::json!(settings.launch_settings.trim());
+        val["LinuxSettings"]["ProtonVersion"] = serde_json::json!(settings.proton_version.trim());
+        val["LinuxSettings"]["GameMode"] = serde_json::json!(settings.game_mode);
+    }
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let pretty = serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?;
+    fs::write(&path, pretty).map_err(|e| e.to_string())?;
+
+    emit_log(&app, "ok", "Saved SPT Launcher settings.");
+    Ok(get_launcher_settings(state))
+}
+
+#[tauri::command]
+fn open_subpath(kind: String, state: State<'_, AppState>) -> Result<(), String> {
+    let cfg = state.config.lock().unwrap().clone();
+    let spt = PathBuf::from(&cfg.spt_dir);
+    let target = match kind.as_str() {
+        "bepinex_config" => spt.join("BepInEx").join("config"),
+        "server_logs" => spt.join("SPT_Runtime").join("user").join("logs"),
+        "bepinex_log" => spt.join("BepInEx").join("LogOutput.log"),
+        "mods_client" => spt.join("BepInEx").join("plugins"),
+        "mods_server" => spt.join("SPT_Runtime").join("user").join("mods"),
+        _ => spt,
+    };
+    if !target.exists() {
+        return Err(format!("Path not found: {}", target.display()));
+    }
+    #[cfg(target_os = "linux")]
+    let res = Command::new("xdg-open").arg(&target).spawn();
+    #[cfg(target_os = "macos")]
+    let res = Command::new("open").arg(&target).spawn();
+    #[cfg(target_os = "windows")]
+    let res = Command::new("explorer").arg(&target).spawn();
+    res.map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn clear_spt_cache(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
+    let cfg = state.config.lock().unwrap().clone();
+    let cache_dir = PathBuf::from(&cfg.spt_dir)
+        .join("SPT_Runtime")
+        .join("user")
+        .join("cache");
+    if !cache_dir.exists() {
+        emit_log(&app, "info", "SPT cache directory is already empty.");
+        return Ok(0);
+    }
+    let mut removed = 0usize;
+    if let Ok(entries) = fs::read_dir(&cache_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let ok = if p.is_dir() {
+                fs::remove_dir_all(&p).is_ok()
+            } else {
+                fs::remove_file(&p).is_ok()
+            };
+            if ok {
+                removed += 1;
+            }
+        }
+    }
+    emit_log(&app, "ok", format!("Cleared {} item(s) from SPT cache.", removed));
+    Ok(removed)
+}
+
 #[tauri::command]
 fn read_latest_log(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let cfg = state.config.lock().unwrap().clone();
@@ -711,6 +912,10 @@ pub fn run() {
             open_tcf_mod_manager,
             open_bsg_launcher,
             open_spt_folder,
+            open_subpath,
+            clear_spt_cache,
+            get_launcher_settings,
+            save_launcher_settings,
             read_latest_log,
         ])
         .build(tauri::generate_context!())

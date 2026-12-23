@@ -28,6 +28,20 @@ interface AppStatus {
   has_bsg_runner: boolean;
 }
 
+interface LauncherSettingsDto {
+  exists: boolean;
+  prefix_path: string;
+  umu_path: string;
+  launch_settings: string;
+  proton_version: string;
+  available_protons: string[];
+  game_mode: boolean;
+  clear_cache_on_launch: boolean;
+  minimize_on_launch: boolean;
+  close_on_game_start: boolean;
+  auto_connect_last_profile: boolean;
+}
+
 interface LogLine {
   ts: string;
   level: string;
@@ -236,6 +250,50 @@ function switchTab(name: string) {
   $('console-tools').style.display = name === 'console' ? 'flex' : 'none';
   if (name === 'mods') {
     renderMods();
+  } else if (name === 'settings') {
+    loadLauncherSettings();
+  }
+}
+
+async function loadLauncherSettings() {
+  try {
+    const s = await invoke<LauncherSettingsDto>('get_launcher_settings');
+    const isLinux = (currentStatus?.os || 'Linux') === 'Linux';
+    $('linux-runtime-group').style.display = isLinux ? 'grid' : 'none';
+    $('toggle-gamemode-wrap').style.display = isLinux ? 'flex' : 'none';
+
+    const sel = $<HTMLSelectElement>('select-proton');
+    sel.innerHTML = '';
+    const options = [...s.available_protons];
+    if (s.proton_version && !options.includes(s.proton_version)) {
+      options.unshift(s.proton_version);
+    }
+    if (options.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'No Proton detected';
+      sel.appendChild(opt);
+    } else {
+      for (const fullPath of options) {
+        const opt = document.createElement('option');
+        opt.value = fullPath;
+        const label = fullPath.split('/').pop() || fullPath;
+        opt.textContent = label;
+        opt.selected = fullPath === s.proton_version;
+        sel.appendChild(opt);
+      }
+    }
+
+    $<HTMLInputElement>('input-launch-env').value = s.launch_settings;
+    $<HTMLInputElement>('input-prefix-path').value = s.prefix_path;
+    $<HTMLInputElement>('input-umu-path').value = s.umu_path;
+    $<HTMLInputElement>('chk-gamemode').checked = s.game_mode;
+    $<HTMLInputElement>('chk-clear-cache').checked = s.clear_cache_on_launch;
+    $<HTMLInputElement>('chk-minimize').checked = s.minimize_on_launch;
+    $<HTMLInputElement>('chk-close-on-start').checked = s.close_on_game_start;
+    $<HTMLInputElement>('chk-auto-connect').checked = s.auto_connect_last_profile;
+  } catch (err) {
+    appendLog('error', `Failed to load launcher settings: ${err}`);
   }
 }
 
@@ -369,6 +427,58 @@ function wireEvents() {
     } catch (err) {
       feedback.textContent = String(err);
       feedback.className = 'field-hint field-hint--error';
+    }
+  });
+
+  $('launcher-settings-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const feedback = $('launcher-settings-feedback');
+    const payload: LauncherSettingsDto = {
+      exists: true,
+      prefix_path: $<HTMLInputElement>('input-prefix-path').value,
+      umu_path: $<HTMLInputElement>('input-umu-path').value,
+      launch_settings: $<HTMLInputElement>('input-launch-env').value,
+      proton_version: $<HTMLSelectElement>('select-proton').value,
+      available_protons: [],
+      game_mode: $<HTMLInputElement>('chk-gamemode').checked,
+      clear_cache_on_launch: $<HTMLInputElement>('chk-clear-cache').checked,
+      minimize_on_launch: $<HTMLInputElement>('chk-minimize').checked,
+      close_on_game_start: $<HTMLInputElement>('chk-close-on-start').checked,
+      auto_connect_last_profile: $<HTMLInputElement>('chk-auto-connect').checked,
+    };
+    try {
+      await invoke<LauncherSettingsDto>('save_launcher_settings', { settings: payload });
+      await refreshStatus();
+      feedback.textContent = 'Saved LauncherSettings.json.';
+      feedback.className = 'field-hint field-hint--ok';
+      setToast('Saved SPT Launcher settings.');
+    } catch (err) {
+      feedback.textContent = String(err);
+      feedback.className = 'field-hint field-hint--error';
+    }
+  });
+
+  const openSub = (kind: string, label: string) => async () => {
+    try {
+      await invoke('open_subpath', { kind });
+      setToast(`Opened ${label}.`);
+    } catch (err) {
+      setToast(String(err));
+    }
+  };
+
+  $('btn-open-bepinex-cfg').addEventListener('click', openSub('bepinex_config', 'BepInEx Configs'));
+  $('btn-open-bepinex-log').addEventListener('click', openSub('bepinex_log', 'BepInEx Log'));
+  $('btn-open-server-logs').addEventListener('click', openSub('server_logs', 'Server Logs'));
+  $('btn-open-client-mods').addEventListener('click', openSub('mods_client', 'Client Plugins'));
+  $('btn-open-server-mods').addEventListener('click', openSub('mods_server', 'Server Mods'));
+
+  $('btn-clear-cache').addEventListener('click', async () => {
+    try {
+      const count = await invoke<number>('clear_spt_cache');
+      setToast(`Cleared ${count} item(s) from SPT cache.`);
+    } catch (err) {
+      setToast(String(err));
     }
   });
 

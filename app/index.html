@@ -159,18 +159,85 @@
             </section>
 
             <section id="panel-settings" class="tab-panel">
-              <form id="settings-form" class="settings-form">
-                <div class="form-row">
-                  <label for="input-spt-dir">SPT Installation Directory</label>
-                  <div class="input-group">
-                    <input id="input-spt-dir" type="text" class="text-input mono" autocomplete="off" spellcheck="false" />
-                    <button type="submit" class="btn btn--primary btn--compact">Save Path</button>
+              <div class="settings-scroll">
+                <form id="settings-form" class="settings-section">
+                  <h3 class="section-heading">Installation Path</h3>
+                  <div class="form-row">
+                    <label for="input-spt-dir">SPT Installation Directory</label>
+                    <div class="input-group">
+                      <input id="input-spt-dir" type="text" class="text-input mono" autocomplete="off" spellcheck="false" />
+                      <button type="submit" class="btn btn--primary btn--compact">Save Path</button>
+                    </div>
+                    <p id="settings-feedback" class="field-hint">
+                      Point this to your isolated SPT 5.0 folder (never your live Escape from Tarkov folder).
+                    </p>
                   </div>
-                  <p id="settings-feedback" class="field-hint">
-                    Point this to your isolated SPT 5.0 folder (never your live Escape from Tarkov folder).
+                </form>
+
+                <form id="launcher-settings-form" class="settings-section">
+                  <div class="section-header-row">
+                    <h3 class="section-heading">Launcher &amp; Runtime</h3>
+                    <button type="submit" class="btn btn--primary btn--compact">Save Launcher Settings</button>
+                  </div>
+
+                  <div id="linux-runtime-group" class="settings-grid">
+                    <div class="form-row">
+                      <label for="select-proton">Proton Version</label>
+                      <select id="select-proton" class="text-input mono"></select>
+                    </div>
+                    <div class="form-row">
+                      <label for="input-launch-env">Launch Environment</label>
+                      <input id="input-launch-env" type="text" class="text-input mono" placeholder="PROTON_USE_NTSYNC=1" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="form-row">
+                      <label for="input-prefix-path">Wine / Proton Prefix</label>
+                      <input id="input-prefix-path" type="text" class="text-input mono" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="form-row">
+                      <label for="input-umu-path">UMU Runner Path</label>
+                      <input id="input-umu-path" type="text" class="text-input mono" autocomplete="off" spellcheck="false" />
+                    </div>
+                  </div>
+
+                  <div class="toggle-grid">
+                    <label class="toggle-item" id="toggle-gamemode-wrap">
+                      <input id="chk-gamemode" type="checkbox" />
+                      <span>Enable GameMode <small>(disable if umu-run exits with code 0)</small></span>
+                    </label>
+                    <label class="toggle-item">
+                      <input id="chk-clear-cache" type="checkbox" />
+                      <span>Clear cache on launch</span>
+                    </label>
+                    <label class="toggle-item">
+                      <input id="chk-minimize" type="checkbox" />
+                      <span>Minimize SPT Launcher on game start</span>
+                    </label>
+                    <label class="toggle-item">
+                      <input id="chk-close-on-start" type="checkbox" />
+                      <span>Close SPT Launcher on game start</span>
+                    </label>
+                    <label class="toggle-item">
+                      <input id="chk-auto-connect" type="checkbox" />
+                      <span>Auto-connect last profile</span>
+                    </label>
+                  </div>
+                  <p id="launcher-settings-feedback" class="field-hint">
+                    Writes directly to SPT_Runtime/user/Launcher/LauncherSettings.json. Close SPT Launcher before saving.
                   </p>
+                </form>
+
+                <div class="settings-section">
+                  <h3 class="section-heading">Maintenance &amp; Quick Access</h3>
+                  <div class="tools-row">
+                    <button id="btn-open-bepinex-cfg" type="button" class="mini-btn">BepInEx Configs</button>
+                    <button id="btn-open-bepinex-log" type="button" class="mini-btn">BepInEx Log</button>
+                    <button id="btn-open-server-logs" type="button" class="mini-btn">Server Logs</button>
+                    <button id="btn-open-client-mods" type="button" class="mini-btn">Client Plugins</button>
+                    <button id="btn-open-server-mods" type="button" class="mini-btn">Server Mods</button>
+                    <button id="btn-clear-cache" type="button" class="mini-btn mini-btn--danger">Clear SPT Cache</button>
+                  </div>
                 </div>
-              </form>
+              </div>
             </section>
           </div>
         </main>
