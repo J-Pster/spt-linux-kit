@@ -8,6 +8,10 @@ Desktop Control Panel (Linux and Windows, Tauri 2) and Linux setup scripts for S
 
 Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory from live Tarkov and never run BSG Launcher while SPT Server is running.
 
+## Preview
+
+![SPT 5.0.0 Desktop Control Panel](docs/screenshots/spt-gui-01-main.png)
+
 ## Download Control Panel
 
 Grab prebuilt installers directly from [GitHub Releases](https://github.com/J-Pster/spt-linux-kit/releases/latest) (no Rust or .NET toolchain required):
@@ -30,10 +34,6 @@ Optional installer flags on Linux:
 # Control Panel + optional Vanilla++ modpack (or --with-modpack-solo without Fika)
 ./scripts/install.sh --with-modpack /mnt/storage/Games/Tarkov/SPT
 ```
-
-## Preview
-
-![SPT 5.0.0 Desktop Control Panel](docs/screenshots/spt-gui-01-main.png)
 
 ## Optional modpack (Vanilla++)
 
