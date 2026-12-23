@@ -2,7 +2,9 @@
 
 # spt-linux-kit
 
-Cross-platform desktop Control Panel (Tauri 2), Linux setup scripts, the **ShiftBreak** SPT 5.0.0 mod, and an optional **Vanilla++** modpack installer for Single Player Tarkov (SPT 5.0.0).
+Cross-platform desktop Control Panel (Tauri 2) and Linux setup scripts for Single Player Tarkov (SPT 5.0.0).
+
+**All mods are 100% optional.** You can run vanilla SPT 5.0.0 with zero mods using only the Control Panel and Linux setup, or add the recommended **Vanilla++** modpack and/or **ShiftBreak** if you want them.
 
 Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory from live Tarkov and never run BSG Launcher while SPT Server is running.
 
@@ -12,17 +14,30 @@ Grab prebuilt installers directly from [GitHub Releases](https://github.com/J-Ps
 
 | Platform | Asset | How to install |
 | :--- | :--- | :--- |
-| **Linux (one-line)** | `scripts/install.sh` | `curl -fsSL https://raw.githubusercontent.com/J-Pster/spt-linux-kit/main/scripts/install.sh \| bash` |
+| **Linux (Control Panel only, no mods)** | `scripts/install.sh` | `curl -fsSL https://raw.githubusercontent.com/J-Pster/spt-linux-kit/main/scripts/install.sh \| bash` |
 | **Linux (packages)** | `.AppImage` / `.deb` / binary | Install `.deb` or `chmod +x *.AppImage` and run |
 | **Windows** | `.exe` / `.msi` | Run the installer and open **SPT Control Panel** |
 | **macOS** | `.dmg` | Drag **SPT Control Panel** to Applications |
-| **ShiftBreak Mod** | `ShiftBreak-v*-SPT-5.0.zip` | Extract into your SPT root folder (`BepInEx/plugins/ShiftBreak/`) |
+| **ShiftBreak Mod (optional)** | `ShiftBreak-v*-SPT-5.0.zip` | Extract into your SPT root folder (`BepInEx/plugins/ShiftBreak/`) |
+
+Optional installer flags on Linux:
+
+```bash
+# Control Panel only (vanilla SPT, zero mods)
+./scripts/install.sh
+
+# Control Panel + optional ShiftBreak mod
+./scripts/install.sh --with-shiftbreak /mnt/storage/Games/Tarkov/SPT
+
+# Control Panel + optional Vanilla++ modpack (or --with-modpack-solo without Fika)
+./scripts/install.sh --with-modpack /mnt/storage/Games/Tarkov/SPT
+```
 
 ## Preview
 
 ![SPT 5.0.0 Desktop Control Panel](docs/screenshots/spt-gui-01-main.png)
 
-## Recommended modpack (Vanilla++)
+## Optional modpack (Vanilla++)
 
 <table>
   <tr>
@@ -30,7 +45,7 @@ Grab prebuilt installers directly from [GitHub Releases](https://github.com/J-Ps
       <img src="docs/assets/vanilla-plus-plus.png" alt="Vanilla++ Modpack" width="128" />
     </td>
     <td>
-      <strong>Vanilla++ (24 mods, Fika 3.0.0 compatible)</strong> keeps Tarkov's core loop intact while fixing maps, Flea Market pricing, ammo/armor tooltips, loot readability, and co-op support. Pair it with <strong>SPT Control Panel</strong> and <strong>ShiftBreak</strong> for a complete SPT 5.0.0 setup.
+      <strong>Optional recommendation:</strong> if you want a curated mod list on top of SPT 5.0.0, <strong>Vanilla++ (24 mods, Fika 3.0.0 compatible)</strong> keeps Tarkov's core loop intact while improving maps, Flea Market pricing, ammo/armor tooltips, loot readability, and co-op support. Completely optional — skip this section to stay 100% vanilla.
     </td>
   </tr>
 </table>
