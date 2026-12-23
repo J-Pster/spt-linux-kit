@@ -131,7 +131,8 @@ jobs:
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             TAG="${{ inputs.tag }}"
           fi
-          gh release create "$TAG" release-assets/* \
+          mapfile -t FILES < <(find release-assets -type f)
+          gh release create "$TAG" "${FILES[@]}" \
             --title "SPT Linux Kit ${TAG}" \
             --generate-notes \
-            --latest || gh release upload "$TAG" release-assets/* --clobber
+            --latest || gh release upload "$TAG" "${FILES[@]}" --clobber
