@@ -18,6 +18,8 @@ Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory fr
 - `spt-tui.py` is a unified Textual TUI that starts `SPT.Server.Linux`, waits for port 6969, opens `SPT.Launcher.Linux`, pauses/resumes solo raids via `SIGSTOP`/`SIGCONT` (`p`), and shuts down the server (`SIGINT`) on exit.
 - `scripts/install-desktop-shortcut.sh` creates one `SPT Tarkov` app entry in `~/.local/share/applications/`.
 - `install-modpack.py` and `modpack.json` (optional) install 24 SPT 5.0.0 mods directly from `sp-mod.com` and Project Fika GitHub releases.
+- `mods/ShiftBreak/` is an SPT 5.0.0 client mod (`.NET 10` / IL2CPP / BepInXDX) adding in-raid pause (`F9`) and double-tap emergency extract (`F10` x2) with a configurable Found-in-Raid loot tax, safe with Project Fika 3.0.
+- `skills/spt-5-modding/` is an Agent Skill with SPT 5.0.0 client/server/Fika references and a deterministic `check-spt-mod.mjs` validator.
 
 ## Prerequisites (Ubuntu 26.04)
 
