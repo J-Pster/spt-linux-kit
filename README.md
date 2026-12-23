@@ -8,8 +8,22 @@ You still need a legal copy of Escape from Tarkov. The official BattlEye anti-ch
 
 - `scripts/setup-bsg-launcher.sh` builds a working BSG Launcher prefix with `umu-run`, `GE-Proton9-27`, Microsoft `.NET 4.8`, `vcrun2022`, `UseTakeFocus=N`, and `dxvk.conf`.
 - `install-modpack.py` and `modpack.json` download and install 22 SPT 5.0.0 mods (all Fika 3.0.0 compatible) straight from the `sp-mod.com` API and the official Project Fika GitHub releases.
-- `spt-tui.py` is a single TUI pre-launcher that starts `SPT.Server.Linux`, waits for port 6969, opens `SPT.Launcher.Linux`, and shuts down the server cleanly (`SIGINT`) when you close the launcher.
+- `spt-tui.py` is a single TUI pre-launcher that starts `SPT.Server.Linux`, waits for port 6969, opens `SPT.Launcher.Linux`, and shuts down the server cleanly (`SIGINT`) when you close the launcher. It also opens TCF Mod Manager, views installed mods, and tails the latest server log.
 - `scripts/install-desktop-shortcut.sh` registers one `SPT Tarkov` app icon in `~/.local/share/applications/` instead of two separate server and launcher shortcuts.
+
+## Pre-launcher preview
+
+Main menu showing the live SPT 5.0.0 path, server status, installed mod count, free disk space, and single-key actions.
+
+![Unified SPT 5.0.0 Linux TUI main menu with status panel and actions 1 through 6 plus Quit](docs/screenshots/spt-01-main-menu.png)
+
+Pressing `3` lists all 8 server mods and 20 BepInEx client plugins side by side.
+
+![Side-by-side Rich tables showing 8 SPT server mods and 20 BepInEx client plugins](docs/screenshots/spt-02-installed-mods.png)
+
+Pressing `2` starts `SPT.Server.Linux` inside the control panel and streams the live boot log on port 6969.
+
+![Live SPT 5.0.0 server output inside the Textual RichLog showing Fika Server, BetterFlea, MergeConsumables, and KeysInLoot running on port 6969](docs/screenshots/spt-03-server-running.png)
 
 ## Why BSG Launcher broke on my machine and how this fixes it
 
@@ -21,11 +35,12 @@ Running `scripts/setup-bsg-launcher.sh` applies all of those fixes in one pass.
 
 ## Prerequisites on Ubuntu 26.04
 
-Install the native `.NET 10` ASP.NET Core runtime (SPT 5.0.0 runs its server natively on Linux), `7zip`, `python3-rich` (for the TUI), and `umu-launcher`:
+Install the native `.NET 10` ASP.NET Core runtime (SPT 5.0.0 runs its server natively on Linux), `7zip`, `uv` (for the Textual TUI), and `umu-launcher`:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y aspnetcore-runtime-10.0 7zip python3-rich
+sudo apt-get install -y aspnetcore-runtime-10.0 7zip
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
 Download the `umu-launcher` `.deb` package for your distro from https://github.com/Open-Wine-Components/umu-launcher/releases (I used `1.4.4` for Ubuntu Resolute) and install it with `sudo apt-get install -y ./python3-umu-launcher_*.deb`.
