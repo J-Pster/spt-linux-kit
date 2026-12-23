@@ -148,10 +148,6 @@ function renderMods() {
 function applyStatus(st: AppStatus) {
   currentStatus = st;
 
-  $('os-pill').textContent = st.os.toUpperCase();
-  $('fika-pill').hidden = !st.fika_installed;
-  $('shiftbreak-pill').hidden = !st.shiftbreak_installed;
-
   // Server badge & button
   const srvBadge = $('srv-badge');
   const btnSrv = $('btn-server');
@@ -187,7 +183,6 @@ function applyStatus(st: AppStatus) {
   const totalMods = st.server_mods.length + st.client_mods.length;
   $('kv-mods').textContent = `${st.server_mods.length} srv / ${st.client_mods.length} cli`;
   $('mods-count-badge').textContent = String(totalMods);
-  $('kv-coop').textContent = st.fika_installed ? 'Fika 3.0.0' : 'Solo';
 
   const clientEl = $('kv-client');
   const pauseLabel = $('btn-pause-label');
@@ -322,7 +317,7 @@ function wireEvents() {
   $('btn-play').addEventListener('click', handlePlay);
   $('btn-server').addEventListener('click', handleToggleServer);
   $('btn-pause').addEventListener('click', handlePauseRaid);
-  $('btn-tcf').addEventListener('click', handleOpenTcf);
+  $('btn-mods-tab').addEventListener('click', () => switchTab('mods'));
   $('btn-folder').addEventListener('click', handleOpenFolder);
   $('btn-bsg').addEventListener('click', handleOpenBsg);
   $('btn-refresh').addEventListener('click', () => {
@@ -394,12 +389,9 @@ function wireEvents() {
         switchTab('mods');
         break;
       case '4':
-        handleOpenTcf();
-        break;
-      case '5':
         handleOpenFolder();
         break;
-      case '6':
+      case '5':
         handleOpenBsg();
         break;
       case 'p':

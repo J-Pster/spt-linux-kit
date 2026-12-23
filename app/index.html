@@ -19,9 +19,6 @@
             <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
           </svg>
           <span class="brand-title">SPT 5.0 CONTROL PANEL</span>
-          <span id="os-pill" class="meta-pill">LINUX</span>
-          <span id="fika-pill" class="meta-pill meta-pill--accent" hidden>FIKA 3.0</span>
-          <span id="shiftbreak-pill" class="meta-pill" hidden>SHIFTBREAK</span>
         </div>
         <div class="topbar-right">
           <button id="btn-refresh" class="icon-btn" title="Refresh status (R)">
@@ -46,7 +43,6 @@
             <dl class="kv-list">
               <div class="kv-item"><dt>Endpoint</dt><dd class="mono">127.0.0.1:6969</dd></div>
               <div class="kv-item"><dt>Mods</dt><dd id="kv-mods" class="mono">--</dd></div>
-              <div class="kv-item"><dt>Co-op</dt><dd id="kv-coop" class="mono">--</dd></div>
               <div class="kv-item"><dt>Client</dt><dd id="kv-client" class="mono">Idle</dd></div>
             </dl>
           </section>
@@ -61,19 +57,6 @@
               <div class="kv-item"><dt>Free Disk</dt><dd id="kv-disk" class="mono">--</dd></div>
               <div class="kv-item"><dt>SPT Path</dt><dd id="kv-path" class="mono path-val" title="">--</dd></div>
             </dl>
-          </section>
-
-          <section class="status-panel">
-            <div class="status-header">
-              <span class="status-label">IN-RAID CONTROLS</span>
-              <span class="badge badge--neutral">F12</span>
-            </div>
-            <ul class="shortcut-list">
-              <li><span>Pause Menu</span><kbd>ESC</kbd></li>
-              <li><span>Quick Pause</span><kbd>F9</kbd></li>
-              <li><span>Emergency Extract</span><kbd>F10 x2</kbd></li>
-              <li><span>Mod Config</span><kbd>F12</kbd></li>
-            </ul>
           </section>
         </aside>
 
@@ -103,12 +86,12 @@
               <kbd>P</kbd>
             </button>
 
-            <button id="btn-tcf" class="btn btn--surface">
+            <button id="btn-mods-tab" class="btn btn--surface">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
               </svg>
-              <span>TCF Manager</span>
-              <kbd>4</kbd>
+              <span>Installed Mods</span>
+              <kbd>3</kbd>
             </button>
 
             <button id="btn-folder" class="btn btn--surface">
@@ -116,7 +99,7 @@
                 <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
               </svg>
               <span>Open Folder</span>
-              <kbd>5</kbd>
+              <kbd>4</kbd>
             </button>
 
             <button id="btn-bsg" class="btn btn--amber">
@@ -124,7 +107,7 @@
                 <path d="M12 2l9 4v6c0 5-3.8 8.8-9 10-5.2-1.2-9-5-9-10V6l9-4z" />
               </svg>
               <span>BSG Launcher</span>
-              <kbd>6</kbd>
+              <kbd>5</kbd>
             </button>
           </div>
 
@@ -195,7 +178,7 @@
 
       <footer class="statusbar">
         <span id="toast-msg" class="toast-msg">Ready. Press 1 to start SPT Server and open SPT Launcher.</span>
-        <span class="statusbar-keys">1 Play · 2 Server · 3 Mods · P Pause · C Clear · R Refresh</span>
+        <span class="statusbar-keys">1 Play · 2 Server · 3 Mods · 4 Folder · 5 BSG · P Pause · C Clear · R Refresh</span>
       </footer>
     </div>
 
