@@ -90,12 +90,14 @@ jobs:
           projectPath: app
           includeUpdaterJson: false
 
-      - name: Export raw Linux binary as fallback
+      - name: Export Linux installers and raw binary
         if: matrix.target == 'linux'
         run: |
           mkdir -p linux-out
           cp app/src-tauri/target/release/spt-control-panel linux-out/spt-control-panel-linux-x86_64
-          find app/src-tauri/target/release/bundle -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*.rpm" \) -exec cp {} linux-out/ \; || true
+          find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name "*.deb" -exec cp {} linux-out/ \; 2>/dev/null || true
+          find app/src-tauri/target/release/bundle/rpm -maxdepth 1 -type f -name "*.rpm" -exec cp {} linux-out/ \; 2>/dev/null || true
+          find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name "*.AppImage" -exec cp {} linux-out/ \; 2>/dev/null || true
 
       - name: Collect Windows installers
         if: matrix.target == 'windows'
