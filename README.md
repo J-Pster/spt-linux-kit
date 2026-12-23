@@ -1,6 +1,6 @@
 # spt-linux-kit
 
-Linux setup scripts, unified Textual TUI pre-launcher, and optional 22-mod Vanilla++ pack (Fika 3.0.0 compatible) for Single Player Tarkov (SPT 5.0.0).
+Linux setup scripts, unified Textual TUI pre-launcher, and optional 24-mod Vanilla++ pack (Fika 3.0.0 compatible) for Single Player Tarkov (SPT 5.0.0).
 
 Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory from live Tarkov and never run BSG Launcher while SPT Server is running.
 
@@ -15,9 +15,9 @@ Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory fr
 ## What is included
 
 - `scripts/setup-bsg-launcher.sh` creates a working BSG Launcher prefix (`GE-Proton9-27`, Microsoft `.NET 4.8` via `winetricks -q --force dotnet48`, `vcrun2022`, `UseTakeFocus=N`, and `dxvk.conf`), fixing broken WPF keyboard input and `mscoree.dll` errors on Linux.
-- `spt-tui.py` is a unified Textual TUI that starts `SPT.Server.Linux`, waits for port 6969, opens `SPT.Launcher.Linux`, and shuts down the server (`SIGINT`) on exit.
+- `spt-tui.py` is a unified Textual TUI that starts `SPT.Server.Linux`, waits for port 6969, opens `SPT.Launcher.Linux`, pauses/resumes solo raids via `SIGSTOP`/`SIGCONT` (`p`), and shuts down the server (`SIGINT`) on exit.
 - `scripts/install-desktop-shortcut.sh` creates one `SPT Tarkov` app entry in `~/.local/share/applications/`.
-- `install-modpack.py` and `modpack.json` (optional) install 22 SPT 5.0.0 mods directly from `sp-mod.com` and Project Fika GitHub releases.
+- `install-modpack.py` and `modpack.json` (optional) install 24 SPT 5.0.0 mods directly from `sp-mod.com` and Project Fika GitHub releases.
 
 ## Prerequisites (Ubuntu 26.04)
 
@@ -58,13 +58,13 @@ Point it to `/mnt/storage/Games/Tarkov/wine-prefix/drive_c/Battlestate Games/Esc
 
 Skip this step if you want vanilla SPT 5.0.0 with no mods.
 
-Install the full 22-mod Vanilla++ pack (including Project Fika 3.0.0):
+Install the full 24-mod Vanilla++ pack (including Project Fika 3.0.0):
 
 ```bash
 ./install-modpack.py --spt-dir /mnt/storage/Games/Tarkov/SPT
 ```
 
-Install the 21 QoL mods without Project Fika (solo only):
+Install the 23 QoL mods without Project Fika (solo only):
 
 ```bash
 ./install-modpack.py --spt-dir /mnt/storage/Games/Tarkov/SPT --skip-fika
@@ -84,7 +84,7 @@ Open `SPT Tarkov` from your app menu (or run `SPT_BASE_DIR=/mnt/storage/Games/Ta
 | :--- | :--- |
 | Co-op and core | Project Fika 3.0.0 (Client + Server), BigBrain, Parmesan, HandsAreNotBusy |
 | Maps and UI | Dynamic Maps, Better BepInEx, Repair All Equipped |
-| Loot and Flea | Item Valuation, MergeConsumables, Cabinet Looter, Keys In Loot (KIL), Better Flea, Fast Sell In Flea, Hide Locked Flea |
+| Loot and Flea | Item Valuation, MergeConsumables, Cabinet Looter, Keys In Loot (KIL), Keymaster, Better Flea, Fast Sell In Flea, Hide Locked Flea, Price Index |
 | Weapons and armor | BALL (Better Ammo Loading List), Munitions Expert, Armor Expert, StatTrack |
 | Visuals | Brighter Interiors, BrightLasers, Clean Face Shields, Transparent Sights |
 

@@ -39,6 +39,8 @@
     { "id": 1358, "name": "BrightLasers",                    "category": "Visuals" },
     { "id": 1811, "name": "Clean Face Shields",              "category": "Visuals" },
     { "id": 2774, "name": "Transparent Sights",              "category": "Visuals" },
-    { "id": 1853, "name": "StatTrack",                       "category": "Stats" }
+    { "id": 1853, "name": "StatTrack",                       "category": "Stats" },
+    { "id": 3228, "name": "Price Index",                     "category": "Flea Market" },
+    { "id": 3134, "name": "Keymaster",                       "category": "Loot & Inventory" }
   ]
 }

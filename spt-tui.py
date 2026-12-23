@@ -53,6 +53,25 @@ def is_bsg_running() -> bool:
     return subprocess.run(["pgrep", "-f", "[B]sgLauncher.exe"], capture_output=True).returncode == 0
 
 
+def get_eft_process_state() -> tuple[list[int], bool]:
+    """Return (pids, is_paused) for EscapeFromTarkov.exe."""
+    res = subprocess.run(["pgrep", "-f", "[E]scapeFromTarkov.exe"], capture_output=True, text=True)
+    if res.returncode != 0:
+        return [], False
+    pids = [int(p) for p in res.stdout.split() if p.isdigit()]
+    paused = False
+    for pid in pids:
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+            state_char = stat.rsplit(")", 1)[1].strip().split()[0]
+            if state_char in ("T", "t"):
+                paused = True
+                break
+        except OSError:
+            pass
+    return pids, paused
+
+
 def list_installed_mods() -> tuple[list[str], list[str]]:
     server_mods_dir = RUNTIME_DIR / "user" / "mods"
     client_mods_dir = SPT_DIR / "BepInEx" / "plugins"
@@ -70,11 +89,14 @@ def collect_state() -> dict:
     srv_mods, cli_mods = list_installed_mods()
     server_up = is_port_open()
     bsg_up = is_bsg_running()
+    eft_pids, eft_paused = get_eft_process_state()
     fika_installed = (RUNTIME_DIR / "user" / "mods" / "fika-server").exists()
     disk = shutil.disk_usage(SPT_DIR if SPT_DIR.exists() else Path("/"))
     return {
         "server_up": server_up,
         "bsg_up": bsg_up,
+        "eft_running": bool(eft_pids),
+        "eft_paused": eft_paused,
         "fika_installed": fika_installed,
         "server_mods": srv_mods,
         "client_mods": cli_mods,
@@ -258,6 +280,7 @@ class SptControlPanel(App):
         Binding("4", "open_tcf", "TCF Mgr", show=True),
         Binding("5", "show_latest_log", "Log", show=True),
         Binding("6", "open_bsg", "BSG", show=True),
+        Binding("p", "toggle_pause_raid", "Pause Raid", show=True),
         Binding("r", "refresh_state", "Refresh", show=True),
         Binding("c", "clear_log", "Clear", show=True),
         Binding("q", "request_quit", "Quit", show=True),
@@ -276,6 +299,7 @@ class SptControlPanel(App):
                 yield Static("", id="kv-port", classes="kv-row")
                 yield Static("", id="kv-mods", classes="kv-row")
                 yield Static("", id="kv-fika", classes="kv-row")
+                yield Static("", id="kv-raid", classes="kv-row")
                 yield Static("", id="kv-disk", classes="kv-row")
                 yield Static("BSG LAUNCHER: CLOSED", id="bsg-banner", classes="safe")
                 yield Static("", id="kv-path", classes="kv-row")
@@ -335,6 +359,13 @@ class SptControlPanel(App):
         )
         fika_txt = "[green]Fika 3.0.0[/]" if st["fika_installed"] else "[dim]Solo only[/]"
         self.query_one("#kv-fika", Static).update(f"[bold]Co-op:[/] {fika_txt}")
+        if st["eft_paused"]:
+            raid_txt = "[bold yellow]PAUSED (SIGSTOP)[/]"
+        elif st["eft_running"]:
+            raid_txt = "[green]RUNNING[/]"
+        else:
+            raid_txt = "[dim]Idle[/]"
+        self.query_one("#kv-raid", Static).update(f"[bold]Client:[/] {raid_txt}")
         self.query_one("#kv-disk", Static).update(f"[bold]Free:[/] {st['free_gb']:.1f} GB")
         self.query_one("#kv-path", Static).update(f"[bold]Dir:[/] {SPT_DIR.name}/")
         self.query_one("#kv-proton", Static).update("[bold]Proton:[/] GE-Proton11-19")
@@ -501,6 +532,23 @@ class SptControlPanel(App):
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )
+
+    def action_toggle_pause_raid(self) -> None:
+        pids, paused = get_eft_process_state()
+        if not pids:
+            self._log("[dim]EscapeFromTarkov.exe is not running.[/]")
+            return
+        sig = signal.SIGCONT if paused else signal.SIGSTOP
+        for pid in pids:
+            try:
+                os.kill(pid, sig)
+            except OSError as exc:
+                self._log(f"[red]Failed to signal PID {pid}: {exc}[/]")
+        if paused:
+            self._log("[bold green]Resumed EscapeFromTarkov.exe (SIGCONT).[/]")
+        else:
+            self._log("[bold yellow]Paused EscapeFromTarkov.exe (SIGSTOP). Solo raids only — press [p] again to resume.[/]")
+        self._apply_state(collect_state())
 
     def action_clear_log(self) -> None:
         self.query_one("#output-log", RichLog).clear()
