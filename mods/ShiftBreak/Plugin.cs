@@ -77,6 +77,7 @@ public class Plugin : BasePlugin
 
         new RaidStartPatch().Enable();
         new MenuScreenPatch().Enable();
+        new MenuScreenShowPatch().Enable();
         ModulePatch.Summarise(PluginName);
         LogSource.LogInfo($"{PluginName} {PluginVersion} loaded.");
     }

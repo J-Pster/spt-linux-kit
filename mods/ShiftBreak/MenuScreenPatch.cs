@@ -11,7 +11,28 @@ public class MenuScreenPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        return AccessTools.Method(typeof(MenuScreen), nameof(MenuScreen.ShowInRaid));
+        return AccessTools.Method(typeof(MenuScreen), nameof(MenuScreen.Awake));
+    }
+
+    [PatchPostfix]
+    public static void Postfix(MenuScreen __instance)
+    {
+        if (__instance == null)
+        {
+            return;
+        }
+
+        var buttons = __instance.gameObject.GetComponent<MenuScreenButtons>()
+                      ?? __instance.gameObject.AddComponent<MenuScreenButtons>();
+        buttons.AttachTo(__instance);
+    }
+}
+
+public class MenuScreenShowPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return AccessTools.Method(typeof(MenuScreen), nameof(MenuScreen.ChangeScreenInGameStatus));
     }
 
     [PatchPostfix]

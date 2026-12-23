@@ -15,7 +15,7 @@ public class RaidStartPatch : ModulePatch
     [PatchPostfix]
     public static void Postfix(GameWorld __instance)
     {
-        if (__instance == null)
+        if (__instance == null || string.IsNullOrEmpty(__instance.LocationId))
         {
             return;
         }
