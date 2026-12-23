@@ -60,8 +60,6 @@ jobs:
             target: linux
           - platform: windows-latest
             target: windows
-          - platform: macos-latest
-            target: macos
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -106,19 +104,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path win-out | Out-Null
           Get-ChildItem -Path app/src-tauri/target/release/bundle -Recurse -Include *.exe,*.msi | Copy-Item -Destination win-out/
 
-      - name: Collect macOS installers
-        if: matrix.target == 'macos'
-        run: |
-          mkdir -p mac-out
-          find app/src-tauri/target/release/bundle -type f -name "*.dmg" -exec cp {} mac-out/ \; || true
-
       - uses: actions/upload-artifact@v4
         with:
           name: control-panel-${{ matrix.target }}
           path: |
             linux-out/*
             win-out/*
-            mac-out/*
           if-no-files-found: ignore
 
   publish-release:

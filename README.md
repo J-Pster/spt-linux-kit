@@ -2,23 +2,21 @@
 
 # spt-linux-kit
 
-Cross-platform desktop Control Panel (Tauri 2) and Linux setup scripts for Single Player Tarkov (SPT 5.0.0).
+Desktop Control Panel (Linux and Windows, Tauri 2) and Linux setup scripts for Single Player Tarkov (SPT 5.0.0).
 
 **All mods are 100% optional.** You can run vanilla SPT 5.0.0 with zero mods using only the Control Panel and Linux setup, or add the recommended **Vanilla++** modpack and/or **ShiftBreak** if you want them.
 
 Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory from live Tarkov and never run BSG Launcher while SPT Server is running.
 
-## Download and install
+## Download Control Panel
 
 Grab prebuilt installers directly from [GitHub Releases](https://github.com/J-Pster/spt-linux-kit/releases/latest) (no Rust or .NET toolchain required):
 
 | Platform | Asset | How to install |
 | :--- | :--- | :--- |
-| **Linux (Control Panel only, no mods)** | `scripts/install.sh` | `curl -fsSL https://raw.githubusercontent.com/J-Pster/spt-linux-kit/main/scripts/install.sh \| bash` |
+| **Linux (one-line, no mods)** | `scripts/install.sh` | `curl -fsSL https://raw.githubusercontent.com/J-Pster/spt-linux-kit/main/scripts/install.sh \| bash` |
 | **Linux (packages)** | `.AppImage` / `.deb` / binary | Install `.deb` or `chmod +x *.AppImage` and run |
 | **Windows** | `.exe` / `.msi` | Run the installer and open **SPT Control Panel** |
-| **macOS** | `.dmg` | Drag **SPT Control Panel** to Applications |
-| **ShiftBreak Mod (optional)** | `ShiftBreak-v*-SPT-5.0.zip` | Extract into your SPT root folder (`BepInEx/plugins/ShiftBreak/`) |
 
 Optional installer flags on Linux:
 
@@ -68,6 +66,10 @@ Skip this step if you want vanilla SPT 5.0.0 with no mods.
 | Weapons and armor | BALL (Better Ammo Loading List), Munitions Expert, Armor Expert, StatTrack |
 | Visuals | Brighter Interiors, BrightLasers, Clean Face Shields, Transparent Sights |
 
+### Optional ShiftBreak mod (pause and emergency extract)
+
+Download `ShiftBreak-v*-SPT-5.0.zip` from [GitHub Releases](https://github.com/J-Pster/spt-linux-kit/releases/latest) and extract it into your SPT root folder (`BepInEx/plugins/ShiftBreak/`). See [mods/ShiftBreak/README.md](mods/ShiftBreak/README.md) for hotkeys and configuration.
+
 ## What is included
 
 - [app/](app/index.html) is a cross-platform Tauri 2 desktop Control Panel with live server console, installed mods browser, LauncherSettings editor, keyboard shortcuts (`1`–`5`, `P`, `R`, `C`), single-instance server/launcher guards, and clean server shutdown on exit.
@@ -92,7 +94,7 @@ Install `umu-launcher` from https://github.com/Open-Wine-Components/umu-launcher
 
 ## Cutting a new release
 
-GitHub Actions builds Linux, Windows, macOS installers and `ShiftBreak-*.zip` automatically on any `v*` tag:
+GitHub Actions builds Linux and Windows installers plus `ShiftBreak-*.zip` automatically on any `v*` tag:
 
 ```bash
 ./scripts/release.sh v1.0.0
