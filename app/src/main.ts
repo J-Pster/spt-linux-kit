@@ -65,12 +65,46 @@ function setToast(msg: string) {
   $('toast-msg').textContent = msg;
 }
 
+function makeLogRow(line: LogLine): HTMLDivElement {
+  const row = document.createElement('div');
+  row.className = 'log-line';
+
+  const ts = document.createElement('span');
+  ts.className = 'log-ts';
+  ts.textContent = line.ts;
+
+  const msg = document.createElement('span');
+  msg.className = `log-${line.level || 'info'}`;
+  msg.textContent = line.text;
+
+  row.append(ts, msg);
+  return row;
+}
+
 function appendLog(level: string, text: string) {
-  allLogs.push({ ts: localTimeStr(), level, text });
-  if (allLogs.length > MAX_LOG_LINES) {
-    allLogs = allLogs.slice(-MAX_LOG_LINES);
+  const entry: LogLine = { ts: localTimeStr(), level, text };
+  allLogs.push(entry);
+  const trimmed = allLogs.length > MAX_LOG_LINES;
+  if (trimmed) {
+    allLogs.shift();
   }
-  renderLogs();
+
+  const container = $('console-output');
+  const query = ($<HTMLInputElement>('log-filter').value || '').trim().toLowerCase();
+  if (query && !entry.text.toLowerCase().includes(query)) {
+    return;
+  }
+
+  // Incremental DOM append (avoids rebuilding 600 nodes per log line during server boot)
+  if (container.dataset.empty === '1') {
+    container.innerHTML = '';
+    container.dataset.empty = '0';
+  }
+  if (trimmed && container.firstChild) {
+    container.removeChild(container.firstChild);
+  }
+  container.appendChild(makeLogRow(entry));
+  container.scrollTop = container.scrollHeight;
 }
 
 function renderLogs() {
@@ -82,6 +116,7 @@ function renderLogs() {
 
   container.innerHTML = '';
   if (filtered.length === 0) {
+    container.dataset.empty = '1';
     const empty = document.createElement('div');
     empty.className = 'log-line';
     empty.innerHTML = '<span class="log-ts">--:--:--</span><span class="log-info">No matching log lines.</span>';
@@ -89,21 +124,10 @@ function renderLogs() {
     return;
   }
 
+  container.dataset.empty = '0';
   const frag = document.createDocumentFragment();
   for (const line of filtered) {
-    const row = document.createElement('div');
-    row.className = 'log-line';
-
-    const ts = document.createElement('span');
-    ts.className = 'log-ts';
-    ts.textContent = line.ts;
-
-    const msg = document.createElement('span');
-    msg.className = `log-${line.level || 'info'}`;
-    msg.textContent = line.text;
-
-    row.append(ts, msg);
-    frag.appendChild(row);
+    frag.appendChild(makeLogRow(line));
   }
   container.appendChild(frag);
   container.scrollTop = container.scrollHeight;
@@ -230,9 +254,9 @@ function applyStatus(st: AppStatus) {
   }
 }
 
-async function refreshStatus() {
+async function refreshStatus(force = false) {
   try {
-    const st = await invoke<AppStatus>('get_status');
+    const st = await invoke<AppStatus>('get_status', { force });
     applyStatus(st);
   } catch (err) {
     appendLog('error', `Status check failed: ${err}`);
@@ -379,7 +403,7 @@ function wireEvents() {
   $('btn-folder').addEventListener('click', handleOpenFolder);
   $('btn-bsg').addEventListener('click', handleOpenBsg);
   $('btn-refresh').addEventListener('click', () => {
-    refreshStatus();
+    refreshStatus(true);
     setToast('Status refreshed.');
   });
 
@@ -448,7 +472,7 @@ function wireEvents() {
     };
     try {
       await invoke<LauncherSettingsDto>('save_launcher_settings', { settings: payload });
-      await refreshStatus();
+      await refreshStatus(true);
       feedback.textContent = 'Saved LauncherSettings.json.';
       feedback.className = 'field-hint field-hint--ok';
       setToast('Saved SPT Launcher settings.');

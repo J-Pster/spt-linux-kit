@@ -4,10 +4,11 @@ use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use sysinfo::{Disks, ProcessesToUpdate, System};
-use tauri::{AppHandle, Emitter, Manager, State};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 const SERVER_PORT: u16 = 6969;
 
@@ -68,11 +69,46 @@ pub struct LogLine {
     pub text: String,
 }
 
+struct CachedDiskMeta {
+    refreshed_at: Option<Instant>,
+    server_mods: Vec<ModEntry>,
+    client_mods: Vec<ModEntry>,
+    fika_installed: bool,
+    shiftbreak_installed: bool,
+    free_gb: f64,
+    proton_version: String,
+    server_bin_exists: bool,
+    launcher_bin_exists: bool,
+    has_tcf: bool,
+    has_bsg_runner: bool,
+}
+
+impl Default for CachedDiskMeta {
+    fn default() -> Self {
+        Self {
+            refreshed_at: None,
+            server_mods: Vec::new(),
+            client_mods: Vec::new(),
+            fika_installed: false,
+            shiftbreak_installed: false,
+            free_gb: 0.0,
+            proton_version: String::new(),
+            server_bin_exists: false,
+            launcher_bin_exists: false,
+            has_tcf: false,
+            has_bsg_runner: false,
+        }
+    }
+}
+
 struct AppState {
     config: Mutex<AppConfig>,
     server_child: Arc<Mutex<Option<Child>>>,
-    server_starting: Arc<Mutex<bool>>,
+    server_starting: Arc<AtomicBool>,
+    launcher_launching: Arc<AtomicBool>,
     client_paused: Arc<Mutex<bool>>,
+    sys: Mutex<System>,
+    disk_cache: Mutex<CachedDiskMeta>,
 }
 
 fn now_hms() -> String {
@@ -329,11 +365,26 @@ fn free_space_gb(target: &Path) -> f64 {
     (best_gb * 10.0).round() / 10.0
 }
 
-fn find_matching_pids(needle: &str) -> Vec<u32> {
-    let mut sys = System::new();
-    sys.refresh_processes(ProcessesToUpdate::All, true);
-    let target = needle.to_lowercase();
-    let mut pids = Vec::new();
+struct ProcessSnapshot {
+    bsg_running: bool,
+    client_running: bool,
+    server_pids: Vec<u32>,
+    launcher_pids: Vec<u32>,
+    client_pids: Vec<u32>,
+}
+
+fn scan_processes_fast(sys: &mut System) -> ProcessSnapshot {
+    let refresh_kind = ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet);
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, refresh_kind);
+
+    let mut snap = ProcessSnapshot {
+        bsg_running: false,
+        client_running: false,
+        server_pids: Vec::new(),
+        launcher_pids: Vec::new(),
+        client_pids: Vec::new(),
+    };
+
     for (pid, proc_) in sys.processes() {
         let name = proc_.name().to_string_lossy().to_lowercase();
         let cmd: String = proc_
@@ -343,24 +394,69 @@ fn find_matching_pids(needle: &str) -> Vec<u32> {
             .collect::<Vec<_>>()
             .join(" ")
             .to_lowercase();
-        if name.contains(&target) || cmd.contains(&target) {
-            pids.push(pid.as_u32());
+
+        if name.contains("bsglauncher") || cmd.contains("bsglauncher.exe") {
+            snap.bsg_running = true;
+        }
+        if name.contains("escapefromtarkov") || cmd.contains("escapefromtarkov.exe") {
+            snap.client_running = true;
+            snap.client_pids.push(pid.as_u32());
+        }
+        if name.contains("spt.server") || cmd.contains("spt.server") {
+            snap.server_pids.push(pid.as_u32());
+        }
+        if name.contains("spt.launcher") || cmd.contains("spt.launcher") {
+            snap.launcher_pids.push(pid.as_u32());
         }
     }
-    pids
+    snap
 }
 
-fn collect_status(state: &AppState) -> AppStatus {
+fn collect_status(state: &AppState, force_disk_refresh: bool) -> AppStatus {
     let cfg = state.config.lock().unwrap().clone();
     let spt_path = PathBuf::from(&cfg.spt_dir);
     let base_path = PathBuf::from(&cfg.base_dir);
 
-    let (server_mods, client_mods, fika_installed, shiftbreak_installed) = scan_mods(&spt_path);
-    let bsg_running = !find_matching_pids("bsglauncher.exe").is_empty();
-    let client_running = !find_matching_pids("escapefromtarkov.exe").is_empty();
+    let snap = {
+        let mut sys = state.sys.lock().unwrap();
+        scan_processes_fast(&mut sys)
+    };
 
-    if !client_running {
+    if !snap.client_running {
         *state.client_paused.lock().unwrap() = false;
+    }
+
+    // Reap finished server child handle cleanly if it exited
+    {
+        let mut child_guard = state.server_child.lock().unwrap();
+        if let Some(child) = child_guard.as_mut() {
+            if let Ok(Some(_)) = child.try_wait() {
+                *child_guard = None;
+                state.server_starting.store(false, Ordering::SeqCst);
+            }
+        }
+    }
+
+    let mut cache = state.disk_cache.lock().unwrap();
+    let stale = force_disk_refresh
+        || cache
+            .refreshed_at
+            .map(|t| t.elapsed() >= Duration::from_secs(15))
+            .unwrap_or(true);
+    if stale {
+        let (server_mods, client_mods, fika_installed, shiftbreak_installed) = scan_mods(&spt_path);
+        cache.server_mods = server_mods;
+        cache.client_mods = client_mods;
+        cache.fika_installed = fika_installed;
+        cache.shiftbreak_installed = shiftbreak_installed;
+        cache.free_gb = free_space_gb(&spt_path);
+        cache.proton_version = read_proton_version(&spt_path);
+        cache.server_bin_exists = server_binary(&spt_path).exists();
+        cache.launcher_bin_exists = launcher_binary(&spt_path).exists();
+        cache.has_tcf = base_path.join("run-tcf-mod-manager.sh").exists()
+            || base_path.join("TCF-Mod-Manager").exists();
+        cache.has_bsg_runner = base_path.join("run-bsg-launcher.sh").exists();
+        cache.refreshed_at = Some(Instant::now());
     }
 
     let os = if cfg!(target_os = "windows") {
@@ -371,35 +467,37 @@ fn collect_status(state: &AppState) -> AppStatus {
         "Linux".to_string()
     };
 
-    let has_tcf = base_path.join("run-tcf-mod-manager.sh").exists()
-        || base_path.join("TCF-Mod-Manager").exists();
-    let has_bsg_runner = base_path.join("run-bsg-launcher.sh").exists();
+    let port_open = is_port_open(SERVER_PORT);
+    if port_open {
+        state.server_starting.store(false, Ordering::SeqCst);
+    }
 
     AppStatus {
         os,
         spt_dir: cfg.spt_dir,
         base_dir: cfg.base_dir,
-        server_bin_exists: server_binary(&spt_path).exists(),
-        launcher_bin_exists: launcher_binary(&spt_path).exists(),
-        server_online: is_port_open(SERVER_PORT),
-        server_starting: *state.server_starting.lock().unwrap(),
-        bsg_running,
-        client_running,
+        server_bin_exists: cache.server_bin_exists,
+        launcher_bin_exists: cache.launcher_bin_exists,
+        server_online: port_open,
+        server_starting: state.server_starting.load(Ordering::SeqCst)
+            || (!port_open && !snap.server_pids.is_empty()),
+        bsg_running: snap.bsg_running,
+        client_running: snap.client_running,
         client_paused: *state.client_paused.lock().unwrap(),
-        fika_installed,
-        shiftbreak_installed,
-        server_mods,
-        client_mods,
-        free_gb: free_space_gb(&spt_path),
-        proton_version: read_proton_version(&spt_path),
-        has_tcf,
-        has_bsg_runner,
+        fika_installed: cache.fika_installed,
+        shiftbreak_installed: cache.shiftbreak_installed,
+        server_mods: cache.server_mods.clone(),
+        client_mods: cache.client_mods.clone(),
+        free_gb: cache.free_gb,
+        proton_version: cache.proton_version.clone(),
+        has_tcf: cache.has_tcf,
+        has_bsg_runner: cache.has_bsg_runner,
     }
 }
 
 #[tauri::command]
-fn get_status(state: State<'_, AppState>) -> AppStatus {
-    collect_status(&state)
+fn get_status(force: Option<bool>, state: State<'_, AppState>) -> AppStatus {
+    collect_status(&state, force.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -419,7 +517,7 @@ fn set_spt_dir(spt_dir: String, state: State<'_, AppState>) -> Result<AppStatus,
     };
     save_config(&new_cfg)?;
     *state.config.lock().unwrap() = new_cfg;
-    Ok(collect_status(&state))
+    Ok(collect_status(&state, true))
 }
 
 fn spawn_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
@@ -428,16 +526,47 @@ fn spawn_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
         return Ok(());
     }
 
-    if !find_matching_pids("bsglauncher.exe").is_empty() {
+    let snap = {
+        let mut sys = state.sys.lock().unwrap();
+        scan_processes_fast(&mut sys)
+    };
+
+    if snap.bsg_running {
         let msg = "Blocked: BSG Launcher is running. Close BSG Launcher before starting SPT Server.";
         emit_log(app, "error", msg);
         return Err(msg.to_string());
+    }
+
+    // Atomic single-instance guard: never spawn a second SPT.Server in parallel
+    let mut child_guard = state.server_child.lock().unwrap();
+    if let Some(existing) = child_guard.as_mut() {
+        if existing.try_wait().ok().flatten().is_none() {
+            emit_log(app, "info", "SPT Server is already starting.");
+            return Ok(());
+        }
+        *child_guard = None;
+    }
+
+    if !snap.server_pids.is_empty() {
+        state.server_starting.store(true, Ordering::SeqCst);
+        emit_log(
+            app,
+            "info",
+            format!("SPT Server process already running (PID {}). Waiting for :6969...", snap.server_pids[0]),
+        );
+        return Ok(());
+    }
+
+    if state.server_starting.swap(true, Ordering::SeqCst) {
+        emit_log(app, "info", "SPT Server startup is already in progress.");
+        return Ok(());
     }
 
     let cfg = state.config.lock().unwrap().clone();
     let spt_path = PathBuf::from(&cfg.spt_dir);
     let bin = server_binary(&spt_path);
     if !bin.exists() {
+        state.server_starting.store(false, Ordering::SeqCst);
         let msg = format!("SPT Server binary not found at {}", bin.display());
         emit_log(app, "error", &msg);
         return Err(msg);
@@ -445,7 +574,6 @@ fn spawn_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
 
     let work_dir = bin.parent().unwrap_or(&spt_path).to_path_buf();
     emit_log(app, "info", format!("Starting {}...", bin.file_name().unwrap_or_default().to_string_lossy()));
-    *state.server_starting.lock().unwrap() = true;
 
     let mut child = Command::new(&bin)
         .current_dir(&work_dir)
@@ -453,7 +581,7 @@ fn spawn_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| {
-            *state.server_starting.lock().unwrap() = false;
+            state.server_starting.store(false, Ordering::SeqCst);
             format!("Failed to launch server: {}", e)
         })?;
 
@@ -465,11 +593,11 @@ fn spawn_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
             for line in reader.lines().map_while(Result::ok) {
                 let clean = strip_ansi(&line);
                 if clean.contains("happy playing") || clean.contains("Started webserver") {
-                    *starting_flag.lock().unwrap() = false;
+                    starting_flag.store(false, Ordering::SeqCst);
                 }
                 emit_log(&app_clone, classify_log_level(&clean), clean);
             }
-            *starting_flag.lock().unwrap() = false;
+            starting_flag.store(false, Ordering::SeqCst);
             emit_log(&app_clone, "warn", "SPT Server process exited.");
         });
     }
@@ -484,12 +612,14 @@ fn spawn_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
         });
     }
 
-    *state.server_child.lock().unwrap() = Some(child);
+    *child_guard = Some(child);
     Ok(())
 }
 
 fn stop_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
-    *state.server_starting.lock().unwrap() = false;
+    state.server_starting.store(false, Ordering::SeqCst);
+    let mut stopped_any = false;
+
     let mut guard = state.server_child.lock().unwrap();
     if let Some(mut child) = guard.take() {
         let pid = child.id();
@@ -500,24 +630,27 @@ fn stop_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
             for _ in 0..25 {
                 if let Ok(Some(_)) = child.try_wait() {
                     emit_log(app, "ok", "SPT Server stopped cleanly.");
-                    return Ok(());
+                    stopped_any = true;
+                    break;
                 }
                 std::thread::sleep(Duration::from_millis(200));
             }
         }
-        let _ = child.kill();
-        let _ = child.wait();
-        emit_log(app, "ok", "SPT Server terminated.");
-        return Ok(());
+        if !stopped_any {
+            let _ = child.kill();
+            let _ = child.wait();
+            emit_log(app, "ok", "SPT Server terminated.");
+            stopped_any = true;
+        }
     }
 
-    // Fallback: stop any externally started SPT.Server process
-    let pids = find_matching_pids("spt.server");
-    if pids.is_empty() {
-        emit_log(app, "info", "SPT Server is not running.");
-        return Ok(());
-    }
-    for pid in pids {
+    // Also sweep any externally started or orphaned SPT.Server processes
+    let remaining_pids = {
+        let mut sys = state.sys.lock().unwrap();
+        scan_processes_fast(&mut sys).server_pids
+    };
+
+    for pid in &remaining_pids {
         #[cfg(unix)]
         {
             let _ = Command::new("kill").args(["-INT", &pid.to_string()]).status();
@@ -527,7 +660,13 @@ fn stop_server_inner(app: &AppHandle, state: &AppState) -> Result<(), String> {
             let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).status();
         }
     }
-    emit_log(app, "ok", "Sent stop signal to SPT Server.");
+
+    if !remaining_pids.is_empty() {
+        std::thread::sleep(Duration::from_millis(600));
+        emit_log(app, "ok", format!("Stopped {} SPT Server process(es).", remaining_pids.len()));
+    } else if !stopped_any {
+        emit_log(app, "info", "SPT Server is not running.");
+    }
     Ok(())
 }
 
@@ -543,30 +682,50 @@ fn stop_server(app: AppHandle, state: State<'_, AppState>) -> Result<(), String>
 
 #[tauri::command]
 fn play_spt(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    if !find_matching_pids("bsglauncher.exe").is_empty() {
+    let snap = {
+        let mut sys = state.sys.lock().unwrap();
+        scan_processes_fast(&mut sys)
+    };
+
+    if snap.bsg_running {
         let msg = "Blocked: close BSG Launcher before launching SPT.";
         emit_log(&app, "error", msg);
         return Err(msg.to_string());
     }
 
+    if !snap.launcher_pids.is_empty() {
+        emit_log(&app, "info", "SPT Launcher is already running.");
+        return Ok(());
+    }
+
+    if state.launcher_launching.swap(true, Ordering::SeqCst) {
+        emit_log(&app, "info", "SPT launch is already in progress.");
+        return Ok(());
+    }
+
     if !is_port_open(SERVER_PORT) {
-        spawn_server_inner(&app, &state)?;
+        if let Err(e) = spawn_server_inner(&app, &state) {
+            state.launcher_launching.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
     }
 
     let cfg = state.config.lock().unwrap().clone();
     let spt_path = PathBuf::from(&cfg.spt_dir);
     let launcher = launcher_binary(&spt_path);
     if !launcher.exists() {
+        state.launcher_launching.store(false, Ordering::SeqCst);
         let msg = format!("SPT Launcher not found at {}", launcher.display());
         emit_log(&app, "error", &msg);
         return Err(msg);
     }
 
     let app_clone = app.clone();
+    let launching_flag = Arc::clone(&state.launcher_launching);
     std::thread::spawn(move || {
         emit_log(&app_clone, "info", "Waiting for SPT Server on :6969...");
         let mut ready = false;
-        for _ in 0..70 {
+        for _ in 0..80 {
             if is_port_open(SERVER_PORT) {
                 ready = true;
                 break;
@@ -575,6 +734,7 @@ fn play_spt(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
         }
 
         if !ready {
+            launching_flag.store(false, Ordering::SeqCst);
             emit_log(&app_clone, "error", "Timed out waiting for SPT Server on :6969.");
             return;
         }
@@ -583,10 +743,12 @@ fn play_spt(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
         let launcher_cwd = launcher.parent().unwrap_or(&spt_path);
         match Command::new(&launcher).current_dir(launcher_cwd).spawn() {
             Ok(mut child) => {
+                launching_flag.store(false, Ordering::SeqCst);
                 let _ = child.wait();
                 emit_log(&app_clone, "info", "SPT Launcher closed.");
             }
             Err(e) => {
+                launching_flag.store(false, Ordering::SeqCst);
                 emit_log(&app_clone, "error", format!("Failed to start SPT Launcher: {}", e));
             }
         }
@@ -599,7 +761,10 @@ fn play_spt(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
 fn toggle_pause_raid(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
     #[cfg(unix)]
     {
-        let pids = find_matching_pids("escapefromtarkov.exe");
+        let pids = {
+            let mut sys = state.sys.lock().unwrap();
+            scan_processes_fast(&mut sys).client_pids
+        };
         if pids.is_empty() {
             let msg = "EscapeFromTarkov.exe is not running.";
             emit_log(&app, "warn", msg);
@@ -616,7 +781,7 @@ fn toggle_pause_raid(app: AppHandle, state: State<'_, AppState>) -> Result<bool,
             &app,
             if next { "warn" } else { "ok" },
             if next {
-                "Raid process paused (SIGSTOP). Tip: inside raids you can also use ShiftBreak (ESC / F9)."
+                "Raid process paused (SIGSTOP)."
             } else {
                 "Raid process resumed (SIGCONT)."
             },
@@ -627,7 +792,7 @@ fn toggle_pause_raid(app: AppHandle, state: State<'_, AppState>) -> Result<bool,
     #[cfg(not(unix))]
     {
         let _ = state;
-        let msg = "On Windows, use the bundled ShiftBreak mod inside raids (ESC menu or F9).";
+        let msg = "OS-level process pause is Linux-only. On Windows, use an in-raid pause mod.";
         emit_log(&app, "info", msg);
         Ok(false)
     }
@@ -896,12 +1061,22 @@ pub fn run() {
     let app_state = AppState {
         config: Mutex::new(load_config()),
         server_child: Arc::new(Mutex::new(None)),
-        server_starting: Arc::new(Mutex::new(false)),
+        server_starting: Arc::new(AtomicBool::new(false)),
+        launcher_launching: Arc::new(AtomicBool::new(false)),
         client_paused: Arc::new(Mutex::new(false)),
+        sys: Mutex::new(System::new()),
+        disk_cache: Mutex::new(CachedDiskMeta::default()),
     };
 
     tauri::Builder::default()
         .manage(app_state)
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                let app_handle = window.app_handle();
+                let state = app_handle.state::<AppState>();
+                let _ = stop_server_inner(app_handle, &state);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_status,
             set_spt_dir,
