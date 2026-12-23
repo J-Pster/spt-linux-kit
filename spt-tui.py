@@ -232,9 +232,13 @@ class SptControlPanel(App):
         background: $surface-lighten-1;
         color: $text-muted;
     }
-    #bsg-banner.danger {
+    #bsg-banner.closed {
         background: $error;
         color: $text;
+    }
+    #bsg-banner.danger {
+        background: $warning;
+        color: $background;
     }
 
     .kv-row {
@@ -301,7 +305,7 @@ class SptControlPanel(App):
                 yield Static("", id="kv-fika", classes="kv-row")
                 yield Static("", id="kv-raid", classes="kv-row")
                 yield Static("", id="kv-disk", classes="kv-row")
-                yield Static("BSG LAUNCHER: CLOSED", id="bsg-banner", classes="safe")
+                yield Static("BSG LAUNCHER: CLOSED", id="bsg-banner", classes="closed")
                 yield Static("", id="kv-path", classes="kv-row")
                 yield Static("", id="kv-proton", classes="kv-row")
                 yield Static("", id="kv-updated", classes="kv-row")
@@ -351,7 +355,7 @@ class SptControlPanel(App):
             bsg_banner.set_classes("danger")
         else:
             bsg_banner.update("BSG LAUNCHER: CLOSED")
-            bsg_banner.set_classes("safe")
+            bsg_banner.set_classes("closed")
 
         self.query_one("#kv-port", Static).update(f"[bold]Endpoint:[/] 127.0.0.1:{SERVER_PORT}")
         self.query_one("#kv-mods", Static).update(

@@ -7,3 +7,6 @@ __pycache__/
 *.log
 bin/
 obj/
+node_modules/
+dist/
+target/

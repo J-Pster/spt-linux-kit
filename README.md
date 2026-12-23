@@ -6,7 +6,9 @@ Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory fr
 
 ## Preview
 
-![SPT 5.0.0 Control Panel main menu](docs/screenshots/spt-01-main-menu.png)
+![SPT 5.0.0 Desktop Control Panel (Tauri 2)](docs/screenshots/spt-gui-01-main.png)
+
+![SPT 5.0.0 Control Panel TUI main menu](docs/screenshots/spt-01-main-menu.png)
 
 ![Installed SPT 5.0.0 Mods modal](docs/screenshots/spt-02-installed-mods.png)
 
@@ -15,7 +17,8 @@ Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory fr
 ## What is included
 
 - `scripts/setup-bsg-launcher.sh` creates a working BSG Launcher prefix (`GE-Proton9-27`, Microsoft `.NET 4.8` via `winetricks -q --force dotnet48`, `vcrun2022`, `UseTakeFocus=N`, and `dxvk.conf`), fixing broken WPF keyboard input and `mscoree.dll` errors on Linux.
-- `spt-tui.py` is a unified Textual TUI that starts `SPT.Server.Linux`, waits for port 6969, opens `SPT.Launcher.Linux`, pauses/resumes solo raids via `SIGSTOP`/`SIGCONT` (`p`), and shuts down the server (`SIGINT`) on exit.
+- `app/` is a cross-platform Tauri 2 desktop Control Panel (Linux, Windows, macOS) with live server console, installed mods browser, keyboard shortcuts (`1`–`6`, `P`, `R`, `C`), and automatic server shutdown on exit.
+- `spt-tui.py` is an optional terminal Textual TUI with the same controls (`SPT_BASE_DIR=/mnt/storage/Games/Tarkov ./spt-tui.py`).
 - `scripts/install-desktop-shortcut.sh` creates one `SPT Tarkov` app entry in `~/.local/share/applications/`.
 - `install-modpack.py` and `modpack.json` (optional) install 24 SPT 5.0.0 mods directly from `sp-mod.com` and Project Fika GitHub releases.
 - `mods/ShiftBreak/` is an SPT 5.0.0 client mod (`.NET 10` / IL2CPP / BepInXDX) adding in-raid pause (`F9`) and double-tap emergency extract (`F10` x2) with a configurable Found-in-Raid loot tax, safe with Project Fika 3.0.

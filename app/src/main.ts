@@ -1,0 +1,439 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+
+interface ModEntry {
+  name: string;
+  kind: 'server' | 'client';
+  path: string;
+}
+
+interface AppStatus {
+  os: string;
+  spt_dir: string;
+  base_dir: string;
+  server_bin_exists: boolean;
+  launcher_bin_exists: boolean;
+  server_online: boolean;
+  server_starting: boolean;
+  bsg_running: boolean;
+  client_running: boolean;
+  client_paused: boolean;
+  fika_installed: boolean;
+  shiftbreak_installed: boolean;
+  server_mods: ModEntry[];
+  client_mods: ModEntry[];
+  free_gb: number;
+  proton_version: string;
+  has_tcf: boolean;
+  has_bsg_runner: boolean;
+}
+
+interface LogLine {
+  ts: string;
+  level: string;
+  text: string;
+}
+
+const MAX_LOG_LINES = 600;
+let currentStatus: AppStatus | null = null;
+let allLogs: LogLine[] = [];
+let activeTab = 'console';
+let modFilter: 'all' | 'server' | 'client' = 'all';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+function localTimeStr(): string {
+  const now = new Date();
+  return now.toTimeString().slice(0, 8);
+}
+
+function setToast(msg: string) {
+  $('toast-msg').textContent = msg;
+}
+
+function appendLog(level: string, text: string) {
+  allLogs.push({ ts: localTimeStr(), level, text });
+  if (allLogs.length > MAX_LOG_LINES) {
+    allLogs = allLogs.slice(-MAX_LOG_LINES);
+  }
+  renderLogs();
+}
+
+function renderLogs() {
+  const container = $('console-output');
+  const query = ($<HTMLInputElement>('log-filter').value || '').trim().toLowerCase();
+  const filtered = query
+    ? allLogs.filter((l) => l.text.toLowerCase().includes(query))
+    : allLogs;
+
+  container.innerHTML = '';
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'log-line';
+    empty.innerHTML = '<span class="log-ts">--:--:--</span><span class="log-info">No matching log lines.</span>';
+    container.appendChild(empty);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const line of filtered) {
+    const row = document.createElement('div');
+    row.className = 'log-line';
+
+    const ts = document.createElement('span');
+    ts.className = 'log-ts';
+    ts.textContent = line.ts;
+
+    const msg = document.createElement('span');
+    msg.className = `log-${line.level || 'info'}`;
+    msg.textContent = line.text;
+
+    row.append(ts, msg);
+    frag.appendChild(row);
+  }
+  container.appendChild(frag);
+  container.scrollTop = container.scrollHeight;
+}
+
+function renderMods() {
+  if (!currentStatus) return;
+  const tbody = $('mods-tbody');
+  const query = ($<HTMLInputElement>('mod-search').value || '').trim().toLowerCase();
+
+  let combined: ModEntry[] = [
+    ...currentStatus.server_mods,
+    ...currentStatus.client_mods,
+  ];
+  if (modFilter !== 'all') {
+    combined = combined.filter((m) => m.kind === modFilter);
+  }
+  if (query) {
+    combined = combined.filter((m) => m.name.toLowerCase().includes(query));
+  }
+
+  tbody.innerHTML = '';
+  if (combined.length === 0) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="3" style="color: var(--text-muted); padding: 16px;">No mods match the current filter.</td>';
+    tbody.appendChild(tr);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const mod of combined) {
+    const tr = document.createElement('tr');
+
+    const tdName = document.createElement('td');
+    tdName.textContent = mod.name;
+    tdName.style.fontWeight = '600';
+
+    const tdLayer = document.createElement('td');
+    const tag = document.createElement('span');
+    tag.className = `layer-tag layer-tag--${mod.kind}`;
+    tag.textContent = mod.kind;
+    tdLayer.appendChild(tag);
+
+    const tdPath = document.createElement('td');
+    tdPath.className = 'mono';
+    tdPath.style.color = 'var(--text-muted)';
+    tdPath.style.fontSize = '11px';
+    tdPath.textContent = mod.kind === 'server' ? 'SPT_Runtime/user/mods' : 'BepInEx/plugins';
+
+    tr.append(tdName, tdLayer, tdPath);
+    frag.appendChild(tr);
+  }
+  tbody.appendChild(frag);
+}
+
+function applyStatus(st: AppStatus) {
+  currentStatus = st;
+
+  $('os-pill').textContent = st.os.toUpperCase();
+  $('fika-pill').hidden = !st.fika_installed;
+  $('shiftbreak-pill').hidden = !st.shiftbreak_installed;
+
+  // Server badge & button
+  const srvBadge = $('srv-badge');
+  const btnSrv = $('btn-server');
+  const btnSrvLabel = $('btn-server-label');
+
+  if (st.server_online) {
+    srvBadge.textContent = 'ONLINE :6969';
+    srvBadge.className = 'badge badge--ok';
+    btnSrv.className = 'btn btn--danger';
+    btnSrvLabel.textContent = 'Stop Server';
+  } else if (st.server_starting) {
+    srvBadge.textContent = 'STARTING';
+    srvBadge.className = 'badge badge--warn';
+    btnSrv.className = 'btn btn--surface';
+    btnSrvLabel.textContent = 'Starting...';
+  } else {
+    srvBadge.textContent = 'OFFLINE';
+    srvBadge.className = 'badge badge--danger';
+    btnSrv.className = 'btn btn--surface';
+    btnSrvLabel.textContent = 'Start Server';
+  }
+
+  // BSG Launcher badge: CLOSED is red (offline), RUNNING is amber warning
+  const bsgBadge = $('bsg-badge');
+  if (st.bsg_running) {
+    bsgBadge.textContent = 'RUNNING';
+    bsgBadge.className = 'badge badge--warn';
+  } else {
+    bsgBadge.textContent = 'CLOSED';
+    bsgBadge.className = 'badge badge--danger';
+  }
+
+  const totalMods = st.server_mods.length + st.client_mods.length;
+  $('kv-mods').textContent = `${st.server_mods.length} srv / ${st.client_mods.length} cli`;
+  $('mods-count-badge').textContent = String(totalMods);
+  $('kv-coop').textContent = st.fika_installed ? 'Fika 3.0.0' : 'Solo';
+
+  const clientEl = $('kv-client');
+  const pauseLabel = $('btn-pause-label');
+  if (st.client_paused) {
+    clientEl.textContent = 'PAUSED';
+    clientEl.style.color = 'var(--accent)';
+    pauseLabel.textContent = 'Resume Raid';
+  } else if (st.client_running) {
+    clientEl.textContent = 'RUNNING';
+    clientEl.style.color = 'var(--ok)';
+    pauseLabel.textContent = 'Pause Raid';
+  } else {
+    clientEl.textContent = 'Idle';
+    clientEl.style.color = 'var(--text-secondary)';
+    pauseLabel.textContent = 'Pause Raid';
+  }
+
+  $('kv-proton').textContent = st.proton_version;
+  $('kv-disk').textContent = `${st.free_gb.toFixed(1)} GB`;
+  const pathEl = $('kv-path');
+  pathEl.textContent = st.spt_dir;
+  pathEl.title = st.spt_dir;
+
+  const sptInput = $<HTMLInputElement>('input-spt-dir');
+  if (document.activeElement !== sptInput && sptInput.value === '') {
+    sptInput.value = st.spt_dir;
+  }
+
+  if (activeTab === 'mods') {
+    renderMods();
+  }
+}
+
+async function refreshStatus() {
+  try {
+    const st = await invoke<AppStatus>('get_status');
+    applyStatus(st);
+  } catch (err) {
+    appendLog('error', `Status check failed: ${err}`);
+  }
+}
+
+function switchTab(name: string) {
+  activeTab = name;
+  document.querySelectorAll('.tab').forEach((el) => {
+    el.classList.toggle('active', el.getAttribute('data-tab') === name);
+  });
+  document.querySelectorAll('.tab-panel').forEach((el) => {
+    el.classList.toggle('active', el.id === `panel-${name}`);
+  });
+  $('console-tools').style.display = name === 'console' ? 'flex' : 'none';
+  if (name === 'mods') {
+    renderMods();
+  }
+}
+
+async function handlePlay() {
+  setToast('Launching SPT Server and SPT Launcher...');
+  try {
+    await invoke('play_spt');
+    await refreshStatus();
+  } catch (err) {
+    setToast(String(err));
+  }
+}
+
+async function handleToggleServer() {
+  if (!currentStatus) return;
+  try {
+    if (currentStatus.server_online || currentStatus.server_starting) {
+      setToast('Stopping SPT Server...');
+      await invoke('stop_server');
+    } else {
+      setToast('Starting SPT Server...');
+      await invoke('start_server');
+    }
+    await refreshStatus();
+  } catch (err) {
+    setToast(String(err));
+  }
+}
+
+async function handlePauseRaid() {
+  try {
+    const paused = await invoke<boolean>('toggle_pause_raid');
+    setToast(paused ? 'Raid paused (SIGSTOP).' : 'Raid resumed.');
+    await refreshStatus();
+  } catch (err) {
+    setToast(String(err));
+  }
+}
+
+async function handleOpenTcf() {
+  try {
+    await invoke('open_tcf_mod_manager');
+    setToast('Opened TCF Mod Manager.');
+  } catch (err) {
+    setToast(String(err));
+  }
+}
+
+async function handleOpenFolder() {
+  try {
+    await invoke('open_spt_folder');
+    setToast('Opened SPT directory.');
+  } catch (err) {
+    setToast(String(err));
+  }
+}
+
+async function handleOpenBsg() {
+  try {
+    await invoke('open_bsg_launcher');
+    setToast('Opened BSG Launcher.');
+  } catch (err) {
+    setToast(String(err));
+  }
+}
+
+async function handleLoadLatestLog() {
+  try {
+    const lines = await invoke<string[]>('read_latest_log');
+    allLogs = lines.map((text) => ({ ts: 'FILE', level: 'info', text }));
+    renderLogs();
+    setToast(`Loaded ${lines.length} lines from latest server log.`);
+  } catch (err) {
+    setToast(String(err));
+  }
+}
+
+function wireEvents() {
+  $('btn-play').addEventListener('click', handlePlay);
+  $('btn-server').addEventListener('click', handleToggleServer);
+  $('btn-pause').addEventListener('click', handlePauseRaid);
+  $('btn-tcf').addEventListener('click', handleOpenTcf);
+  $('btn-folder').addEventListener('click', handleOpenFolder);
+  $('btn-bsg').addEventListener('click', handleOpenBsg);
+  $('btn-refresh').addEventListener('click', () => {
+    refreshStatus();
+    setToast('Status refreshed.');
+  });
+
+  $('btn-load-log').addEventListener('click', handleLoadLatestLog);
+  $('btn-clear-log').addEventListener('click', () => {
+    allLogs = [];
+    renderLogs();
+    setToast('Console cleared.');
+  });
+  $('btn-copy-log').addEventListener('click', async () => {
+    const text = allLogs.map((l) => `[${l.ts}] ${l.text}`).join('\n');
+    await navigator.clipboard.writeText(text);
+    setToast('Copied console log to clipboard.');
+  });
+
+  $('log-filter').addEventListener('input', renderLogs);
+  $('mod-search').addEventListener('input', renderMods);
+
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab');
+      if (tab) switchTab(tab);
+    });
+  });
+
+  document.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      modFilter = (btn.getAttribute('data-mod-filter') as 'all' | 'server' | 'client') || 'all';
+      document.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderMods();
+    });
+  });
+
+  $('settings-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const input = $<HTMLInputElement>('input-spt-dir');
+    const feedback = $('settings-feedback');
+    try {
+      const st = await invoke<AppStatus>('set_spt_dir', { sptDir: input.value });
+      applyStatus(st);
+      feedback.textContent = `Saved SPT path: ${st.spt_dir}`;
+      feedback.className = 'field-hint field-hint--ok';
+      setToast('Saved SPT installation directory.');
+    } catch (err) {
+      feedback.textContent = String(err);
+      feedback.className = 'field-hint field-hint--error';
+    }
+  });
+
+  // Global keyboard shortcuts (ignored while typing in an input)
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    switch (e.key.toLowerCase()) {
+      case '1':
+        handlePlay();
+        break;
+      case '2':
+        handleToggleServer();
+        break;
+      case '3':
+        switchTab('mods');
+        break;
+      case '4':
+        handleOpenTcf();
+        break;
+      case '5':
+        handleOpenFolder();
+        break;
+      case '6':
+        handleOpenBsg();
+        break;
+      case 'p':
+        handlePauseRaid();
+        break;
+      case 'r':
+        refreshStatus();
+        setToast('Status refreshed.');
+        break;
+      case 'c':
+        allLogs = [];
+        renderLogs();
+        setToast('Console cleared.');
+        break;
+    }
+  });
+}
+
+async function bootstrap() {
+  wireEvents();
+  appendLog('info', 'SPT 5.0 Control Panel ready. Press 1 to start Server and open SPT Launcher.');
+
+  await listen<LogLine>('server-log', (event) => {
+    appendLog(event.payload.level, event.payload.text);
+  });
+
+  const tickClock = () => {
+    $('clock').textContent = localTimeStr();
+  };
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  await refreshStatus();
+  setInterval(refreshStatus, 2500);
+}
+
+bootstrap();
