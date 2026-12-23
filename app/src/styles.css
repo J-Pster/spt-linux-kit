@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg-ground: #0c0e12;
   --bg-surface: #13171e;
   --bg-elevated: #1a2029;
@@ -710,6 +711,23 @@ kbd {
 
 .text-input:focus {
   border-color: var(--accent);
+}
+
+select.text-input {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--bg-ground);
+  color: var(--text-primary);
+  padding-right: 28px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2398a4b5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+select.text-input option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
 }
 
 .field-hint {
