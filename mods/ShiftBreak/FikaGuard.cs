@@ -8,24 +8,46 @@ internal static class FikaGuard
     private const string FikaCoreGuid = "com.fika.core";
 
     /// <summary>
-    /// Returns true only when running solo (either Fika is not installed, or Fika reports
-    /// FikaBackendUtils.IsSinglePlayer == true). Fails closed if Fika is loaded and state
-    /// cannot be confirmed.
+    /// Returns true when safe to pause/extract:
+    /// - Fika is not installed, OR
+    /// - FikaBackendUtils.IsSinglePlayer == true, OR
+    /// - Active Fika network manager has &lt;= 1 human player (solo host raid).
+    /// Blocks only when multiple human players share the raid.
     /// </summary>
     public static bool IsSoloSession()
     {
-        if (!IL2CPPChainloader.Instance.Plugins.ContainsKey(FikaCoreGuid))
+        if (!IL2CPPChainloader.Instance.Plugins.TryGetValue(FikaCoreGuid, out var pluginInfo))
         {
             return true;
         }
 
         try
         {
-            var utilsType = Type.GetType("Fika.Core.Main.Utils.FikaBackendUtils, Fika.Core");
-            var prop = utilsType?.GetProperty("IsSinglePlayer");
-            if (prop?.GetValue(null) is bool isSinglePlayer)
+            var fikaAsm = pluginInfo?.Instance?.GetType().Assembly;
+            if (fikaAsm == null)
             {
-                return isSinglePlayer;
+                return true;
+            }
+
+            var utilsType = fikaAsm.GetType("Fika.Core.Main.Utils.FikaBackendUtils");
+            var isSpProp = utilsType?.GetProperty("IsSinglePlayer");
+            if (isSpProp?.GetValue(null) is bool isSinglePlayer && isSinglePlayer)
+            {
+                return true;
+            }
+
+            var globalsType = fikaAsm.GetType("Fika.Core.Main.Utils.FikaGlobals");
+            var netMgrProp = globalsType?.GetProperty("NetworkManager");
+            var netMgr = netMgrProp?.GetValue(null);
+            if (netMgr == null)
+            {
+                return true;
+            }
+
+            var playerAmountProp = netMgr.GetType().GetProperty("PlayerAmount");
+            if (playerAmountProp?.GetValue(netMgr) is int playerAmount)
+            {
+                return playerAmount <= 1;
             }
         }
         catch (Exception ex)
