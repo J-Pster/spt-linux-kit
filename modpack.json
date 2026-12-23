@@ -1,0 +1,44 @@
+{
+  "name": "SPT 5.0.0 Vanilla+ PvE (Fika Ready)",
+  "spt_version": "5.0.0",
+  "fika_compatible": true,
+  "github_releases": [
+    {
+      "name": "Project Fika (Client Plugin)",
+      "repo": "project-fika/Fika-Plugin",
+      "tag": "v3.0.0",
+      "asset": "Fika.Release.3.0.0.zip",
+      "category": "Co-op"
+    },
+    {
+      "name": "Project Fika (Server)",
+      "repo": "project-fika/Fika-Server-CSharp",
+      "tag": "v3.0.0",
+      "asset": "Fika.Server.Release.3.0.0.zip",
+      "category": "Co-op"
+    }
+  ],
+  "forge_mods": [
+    { "id": 902,  "name": "BigBrain",                        "category": "Bots" },
+    { "id": 2776, "name": "Parmesan - Partizan Rework",      "category": "Bots" },
+    { "id": 1298, "name": "HandsAreNotBusy",                 "category": "Fixes" },
+    { "id": 1431, "name": "Dynamic Maps",                    "category": "Maps" },
+    { "id": 3207, "name": "Better BepInEx",                  "category": "UI" },
+    { "id": 2021, "name": "Item Valuation",                  "category": "Loot & Inventory" },
+    { "id": 2221, "name": "BALL - Better Ammo Loading List", "category": "Weapons & Ammo" },
+    { "id": 3006, "name": "Munitions Expert - Reloaded",     "category": "Weapons & Ammo" },
+    { "id": 3106, "name": "Armor Expert",                    "category": "Equipment" },
+    { "id": 1657, "name": "MergeConsumables",                "category": "Loot & Inventory" },
+    { "id": 3103, "name": "Cabinet Looter",                  "category": "Loot & Inventory" },
+    { "id": 2207, "name": "Fast Sell In Flea",               "category": "Flea Market" },
+    { "id": 3177, "name": "Better Flea",                     "category": "Flea Market" },
+    { "id": 1248, "name": "Keys In Loot (KIL)",              "category": "Loot & Inventory" },
+    { "id": 3621, "name": "Repair All Equipped Button",      "category": "UI" },
+    { "id": 3152, "name": "Hide Locked Flea",                "category": "Flea Market" },
+    { "id": 2613, "name": "Brighter Interiors",              "category": "Visuals" },
+    { "id": 1358, "name": "BrightLasers",                    "category": "Visuals" },
+    { "id": 1811, "name": "Clean Face Shields",              "category": "Visuals" },
+    { "id": 2774, "name": "Transparent Sights",              "category": "Visuals" },
+    { "id": 1853, "name": "StatTrack",                       "category": "Stats" }
+  ]
+}
