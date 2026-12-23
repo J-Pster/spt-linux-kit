@@ -77,10 +77,13 @@ public class DoubleTapArmStateTests
         var arm = new DoubleTapArmState();
 
         Assert.False(arm.IsArmed(10.0));
+        Assert.Equal(0.0, arm.RemainingSeconds(10.0));
         Assert.Equal(DoubleTapResult.Armed, arm.Press(10.0, 3.0));
         Assert.True(arm.IsArmed(12.5));
+        Assert.Equal(0.5, arm.RemainingSeconds(12.5), precision: 3);
         Assert.Equal(DoubleTapResult.Confirmed, arm.Press(12.5, 3.0));
         Assert.False(arm.IsArmed(12.6));
+        Assert.Equal(0.0, arm.RemainingSeconds(12.6));
     }
 
     [Fact]

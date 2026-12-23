@@ -8,7 +8,7 @@
     <RootNamespace>ShiftBreak</RootNamespace>
     <Version>1.0.0</Version>
     <Nullable>disable</Nullable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);ShiftBreak.Tests/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);ShiftBreak.Tests/**;ShiftBreak.Core/bin/**;ShiftBreak.Core/obj/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

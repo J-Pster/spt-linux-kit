@@ -15,8 +15,12 @@ public class RaidController : MonoBehaviour
     {
     }
 
+    internal static RaidController Active { get; private set; }
+
     private GameWorld _gameWorld;
     private bool _isPaused;
+    private bool _pausedByMenu;
+    private bool _menuOpen;
     private bool _extracting;
     private float _previousTimeScale = 1f;
     private CursorLockMode _previousLockState = CursorLockMode.Locked;
@@ -26,12 +30,37 @@ public class RaidController : MonoBehaviour
     private GUIStyle _titleStyle;
     private GUIStyle _subStyle;
 
+    internal bool IsPaused => _isPaused;
+    internal bool IsExtracting => _extracting;
+    internal bool IsExtractArmed => _extractArm.IsArmed(Time.unscaledTimeAsDouble);
+    internal double ExtractConfirmRemaining => _extractArm.RemainingSeconds(Time.unscaledTimeAsDouble);
+
     internal void Init(GameWorld gameWorld)
     {
         _gameWorld = gameWorld;
+        Active = this;
         Plugin.LogSource.LogInfo(
             $"ShiftBreak active on {gameWorld.LocationId} " +
             $"(Pause={Plugin.PauseHotkey.Value}, Extract={Plugin.EmergencyExtractHotkey.Value}).");
+    }
+
+    internal void OnEscMenuOpened()
+    {
+        _menuOpen = true;
+        if (Plugin.AutoPauseOnEscMenu.Value && !_isPaused && FikaGuard.IsSoloSession())
+        {
+            PauseRaid(unlockCursor: false, fromMenu: true);
+        }
+    }
+
+    internal void OnEscMenuClosed()
+    {
+        _menuOpen = false;
+        _extractArm.Reset();
+        if (_pausedByMenu && _isPaused)
+        {
+            ResumeRaid(restoreCursor: false);
+        }
     }
 
     private void Update()
@@ -43,16 +72,16 @@ public class RaidController : MonoBehaviour
 
         if (Input.GetKeyDown(Plugin.PauseHotkey.Value))
         {
-            TogglePause();
+            TogglePause(fromMenuButton: false);
         }
 
         if (Input.GetKeyDown(Plugin.EmergencyExtractHotkey.Value))
         {
-            HandleEmergencyExtractPress();
+            HandleEmergencyExtractPress(fromMenuButton: false);
         }
     }
 
-    private void TogglePause()
+    internal void TogglePause(bool fromMenuButton)
     {
         if (!_isPaused && !FikaGuard.IsSoloSession())
         {
@@ -63,15 +92,15 @@ public class RaidController : MonoBehaviour
 
         if (_isPaused)
         {
-            ResumeRaid();
+            ResumeRaid(restoreCursor: !fromMenuButton && !_menuOpen);
         }
         else
         {
-            PauseRaid();
+            PauseRaid(unlockCursor: !fromMenuButton && !_menuOpen, fromMenu: false);
         }
     }
 
-    private void PauseRaid()
+    private void PauseRaid(bool unlockCursor, bool fromMenu)
     {
         _previousTimeScale = Time.timeScale > 0.01f ? Time.timeScale : 1f;
         _previousLockState = Cursor.lockState;
@@ -83,26 +112,40 @@ public class RaidController : MonoBehaviour
             AudioListener.pause = true;
         }
 
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
-        _isPaused = true;
+        if (unlockCursor)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
 
-        Plugin.LogSource.LogInfo("Raid paused.");
+        _isPaused = true;
+        _pausedByMenu = fromMenu;
+
+        Plugin.LogSource.LogInfo(fromMenu ? "Raid auto-paused (ESC menu)." : "Raid paused.");
     }
 
-    private void ResumeRaid()
+    private void ResumeRaid(bool restoreCursor)
     {
         Time.timeScale = _previousTimeScale > 0.01f ? _previousTimeScale : 1f;
         AudioListener.pause = false;
-        Cursor.lockState = _previousLockState;
-        Cursor.visible = _previousCursorVisible;
+        if (restoreCursor)
+        {
+            Cursor.lockState = _previousLockState;
+            Cursor.visible = _previousCursorVisible;
+        }
         _isPaused = false;
+        _pausedByMenu = false;
 
         Plugin.LogSource.LogInfo("Raid resumed.");
     }
 
-    private void HandleEmergencyExtractPress()
+    internal void HandleEmergencyExtractPress(bool fromMenuButton)
     {
+        if (_extracting)
+        {
+            return;
+        }
+
         if (!FikaGuard.IsSoloSession())
         {
             NotificationManager.DisplayWarningNotification(
@@ -116,9 +159,10 @@ public class RaidController : MonoBehaviour
         if (result == DoubleTapResult.Armed)
         {
             int tax = Plugin.LootForfeitPercent.Value;
-            NotificationManager.DisplayWarningNotification(
-                $"ShiftBreak: Press {Plugin.EmergencyExtractHotkey.Value} again within {window:0.#}s " +
-                $"for Emergency Extract (forfeits {tax}% FiR bag/rig/pocket loot).");
+            string prompt = fromMenuButton
+                ? $"ShiftBreak: Click Emergency Extract again within {window:0.#}s to confirm (forfeits {tax}% FiR bag/rig/pocket loot)."
+                : $"ShiftBreak: Press {Plugin.EmergencyExtractHotkey.Value} again within {window:0.#}s for Emergency Extract (forfeits {tax}% FiR bag/rig/pocket loot).";
+            NotificationManager.DisplayWarningNotification(prompt);
             return;
         }
 
@@ -130,7 +174,7 @@ public class RaidController : MonoBehaviour
         _extracting = true;
         if (_isPaused)
         {
-            ResumeRaid();
+            ResumeRaid(restoreCursor: false);
         }
 
         try
@@ -306,7 +350,8 @@ public class RaidController : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!_isPaused || !Plugin.ShowPauseOverlay.Value)
+        // Avoid overlapping the native ESC MenuScreen; show the HUD banner only when paused via hotkey.
+        if (!_isPaused || _menuOpen || !Plugin.ShowPauseOverlay.Value)
         {
             return;
         }
@@ -358,11 +403,17 @@ public class RaidController : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Active == this)
+        {
+            Active = null;
+        }
+
         if (_isPaused || Time.timeScale == 0f)
         {
             Time.timeScale = 1f;
             AudioListener.pause = false;
             _isPaused = false;
+            _pausedByMenu = false;
         }
         _extractArm.Reset();
     }

@@ -91,6 +91,12 @@ public sealed class DoubleTapArmState
 
     public bool IsArmed(double nowSeconds) => nowSeconds <= _armedUntil;
 
+    public double RemainingSeconds(double nowSeconds)
+    {
+        double remaining = _armedUntil - nowSeconds;
+        return remaining > 0 ? remaining : 0;
+    }
+
     public DoubleTapResult Press(double nowSeconds, double windowSeconds)
     {
         double clampedWindow = Math.Clamp(windowSeconds, 0.5, 30.0);

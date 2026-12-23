@@ -21,6 +21,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<KeyCode> EmergencyExtractHotkey;
     internal static ConfigEntry<float> DoubleTapWindowSeconds;
     internal static ConfigEntry<int> LootForfeitPercent;
+    internal static ConfigEntry<bool> AutoPauseOnEscMenu;
     internal static ConfigEntry<bool> MuteAudioOnPause;
     internal static ConfigEntry<bool> ShowPauseOverlay;
 
@@ -34,6 +35,12 @@ public class Plugin : BasePlugin
             KeyCode.F9,
             "Toggle in-raid pause (solo raids only; disabled automatically in Fika multiplayer).");
 
+        AutoPauseOnEscMenu = Config.Bind(
+            "1. Pause",
+            "Auto-Pause On ESC Menu",
+            true,
+            "Automatically pause solo raids when opening the ESC pause menu and resume when closing it.");
+
         MuteAudioOnPause = Config.Bind(
             "1. Pause",
             "Mute Audio On Pause",
@@ -44,7 +51,7 @@ public class Plugin : BasePlugin
             "1. Pause",
             "Show Pause Overlay",
             true,
-            "Display an on-screen banner while the raid is paused.");
+            "Display an on-screen banner while the raid is paused via hotkey.");
 
         EmergencyExtractHotkey = Config.Bind(
             "2. Emergency Extract",
@@ -57,7 +64,7 @@ public class Plugin : BasePlugin
             "Double-Tap Window (Seconds)",
             3.0f,
             new ConfigDescription(
-                "Time window in seconds to confirm Emergency Extract with a second keypress.",
+                "Time window in seconds to confirm Emergency Extract with a second keypress or click.",
                 new AcceptableValueRange<float>(1.0f, 10.0f)));
 
         LootForfeitPercent = Config.Bind(
@@ -69,6 +76,7 @@ public class Plugin : BasePlugin
                 new AcceptableValueRange<int>(0, 100)));
 
         new RaidStartPatch().Enable();
+        new MenuScreenPatch().Enable();
         ModulePatch.Summarise(PluginName);
         LogSource.LogInfo($"{PluginName} {PluginVersion} loaded.");
     }
