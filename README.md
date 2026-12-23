@@ -1,30 +1,67 @@
+![SPT Linux Kit Banner](docs/assets/banner.png)
+
 # spt-linux-kit
 
-Linux setup scripts, unified Textual TUI pre-launcher, and optional 24-mod Vanilla++ pack (Fika 3.0.0 compatible) for Single Player Tarkov (SPT 5.0.0).
+Cross-platform desktop Control Panel (Tauri 2), Linux setup scripts, the **ShiftBreak** SPT 5.0.0 mod, and an optional **Vanilla++** modpack installer for Single Player Tarkov (SPT 5.0.0).
 
 Requires a legal copy of Escape from Tarkov. Keep SPT in a separate directory from live Tarkov and never run BSG Launcher while SPT Server is running.
 
+## Download and install
+
+Grab prebuilt installers directly from [GitHub Releases](https://github.com/J-Pster/spt-linux-kit/releases/latest) (no Rust or .NET toolchain required):
+
+| Platform | Asset | How to install |
+| :--- | :--- | :--- |
+| **Linux (one-line)** | `scripts/install.sh` | `curl -fsSL https://raw.githubusercontent.com/J-Pster/spt-linux-kit/main/scripts/install.sh \| bash` |
+| **Linux (packages)** | `.AppImage` / `.deb` / binary | Install `.deb` or `chmod +x *.AppImage` and run |
+| **Windows** | `.exe` / `.msi` | Run the installer and open **SPT Control Panel** |
+| **macOS** | `.dmg` | Drag **SPT Control Panel** to Applications |
+| **ShiftBreak Mod** | `ShiftBreak-v*-SPT-5.0.zip` | Extract into your SPT root folder (`BepInEx/plugins/ShiftBreak/`) |
+
 ## Preview
 
-![SPT 5.0.0 Desktop Control Panel (Tauri 2)](docs/screenshots/spt-gui-01-main.png)
+![SPT 5.0.0 Desktop Control Panel](docs/screenshots/spt-gui-01-main.png)
 
-![SPT 5.0.0 Control Panel TUI main menu](docs/screenshots/spt-01-main-menu.png)
+## Recommended modpack (Vanilla++)
 
-![Installed SPT 5.0.0 Mods modal](docs/screenshots/spt-02-installed-mods.png)
+<table>
+  <tr>
+    <td width="140">
+      <img src="docs/assets/vanilla-plus-plus.png" alt="Vanilla++ Modpack" width="128" />
+    </td>
+    <td>
+      <strong>Vanilla++ (24 mods, Fika 3.0.0 compatible)</strong> keeps Tarkov's core loop intact while fixing maps, Flea Market pricing, ammo/armor tooltips, loot readability, and co-op support. Pair it with <strong>SPT Control Panel</strong> and <strong>ShiftBreak</strong> for a complete SPT 5.0.0 setup.
+    </td>
+  </tr>
+</table>
 
-![Live SPT 5.0.0 server running inside Textual RichLog](docs/screenshots/spt-03-server-running.png)
+Skip this step if you want vanilla SPT 5.0.0 with no mods.
+
+```bash
+# Full 24-mod Vanilla++ pack (includes Project Fika 3.0.0)
+./install-modpack.py --spt-dir /mnt/storage/Games/Tarkov/SPT
+
+# Solo pack without Project Fika (23 QoL mods)
+./install-modpack.py --spt-dir /mnt/storage/Games/Tarkov/SPT --skip-fika
+```
+
+| Group | Mods |
+| :--- | :--- |
+| Co-op and core | Project Fika 3.0.0 (Client + Server), BigBrain, Parmesan, HandsAreNotBusy, [ShiftBreak](mods/ShiftBreak/README.md) |
+| Maps and UI | Dynamic Maps, Better BepInEx, Repair All Equipped |
+| Loot and Flea | Item Valuation, MergeConsumables, Cabinet Looter, Keys In Loot (KIL), Keymaster, Better Flea, Fast Sell In Flea, Hide Locked Flea, Price Index |
+| Weapons and armor | BALL (Better Ammo Loading List), Munitions Expert, Armor Expert, StatTrack |
+| Visuals | Brighter Interiors, BrightLasers, Clean Face Shields, Transparent Sights |
 
 ## What is included
 
-- `scripts/setup-bsg-launcher.sh` creates a working BSG Launcher prefix (`GE-Proton9-27`, Microsoft `.NET 4.8` via `winetricks -q --force dotnet48`, `vcrun2022`, `UseTakeFocus=N`, and `dxvk.conf`), fixing broken WPF keyboard input and `mscoree.dll` errors on Linux.
-- `app/` is a cross-platform Tauri 2 desktop Control Panel (Linux, Windows, macOS) with live server console, installed mods browser, keyboard shortcuts (`1`–`6`, `P`, `R`, `C`), and automatic server shutdown on exit.
-- `spt-tui.py` is an optional terminal Textual TUI with the same controls (`SPT_BASE_DIR=/mnt/storage/Games/Tarkov ./spt-tui.py`).
-- `scripts/install-desktop-shortcut.sh` creates one `SPT Tarkov` app entry in `~/.local/share/applications/`.
-- `install-modpack.py` and `modpack.json` (optional) install 24 SPT 5.0.0 mods directly from `sp-mod.com` and Project Fika GitHub releases.
-- `mods/ShiftBreak/` is an SPT 5.0.0 client mod (`.NET 10` / IL2CPP / BepInXDX) adding in-raid pause (`F9`) and double-tap emergency extract (`F10` x2) with a configurable Found-in-Raid loot tax, safe with Project Fika 3.0.
-- `skills/spt-5-modding/` is an Agent Skill with SPT 5.0.0 client/server/Fika references and a deterministic `check-spt-mod.mjs` validator.
+- [app/](app/index.html) is a cross-platform Tauri 2 desktop Control Panel with live server console, installed mods browser, LauncherSettings editor, keyboard shortcuts (`1`–`5`, `P`, `R`, `C`), single-instance server/launcher guards, and clean server shutdown on exit.
+- [mods/ShiftBreak/](mods/ShiftBreak/README.md) is an SPT 5.0.0 client mod (`.NET 10` / IL2CPP / BepInXDX) adding native `ESC` pause menu buttons, auto-pause on `ESC`, `F9` quick pause, and double-tap `F10` emergency extract with a configurable Found-in-Raid loot tax (safe with Project Fika 3.0).
+- [skills/spt-5-modding/](skills/spt-5-modding/SKILL.md) is an Agent Skill with SPT 5.0.0 client/server/Fika references and the `check-spt-mod.mjs` validator.
+- `scripts/setup-bsg-launcher.sh` configures a working BSG Launcher prefix on Linux (`GE-Proton9-27`, `.NET 4.8`, `vcrun2022`, `UseTakeFocus=N`, `dxvk.conf`).
+- `spt-tui.py` is an optional terminal Textual TUI (`SPT_BASE_DIR=/mnt/storage/Games/Tarkov ./spt-tui.py`).
 
-## Prerequisites (Ubuntu 26.04)
+## Linux setup from scratch (Ubuntu 26.04)
 
 ```bash
 sudo apt-get update
@@ -32,65 +69,16 @@ sudo apt-get install -y aspnetcore-runtime-10.0 7zip
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-Install `umu-launcher` from https://github.com/Open-Wine-Components/umu-launcher/releases (`sudo apt-get install -y ./python3-umu-launcher_*.deb`) and extract a recent `GE-Proton` build (such as `GE-Proton11-19-x86_64`) into `~/.local/share/Steam/compatibilitytools.d/`.
+Install `umu-launcher` from https://github.com/Open-Wine-Components/umu-launcher/releases and extract `GE-Proton11-19-x86_64` into `~/.local/share/Steam/compatibilitytools.d/`.
 
-## Setup
+1. **Download live Escape from Tarkov:** grab `BsgLauncher.*.exe` from https://www.escapefromtarkov.com/profile, run `./scripts/setup-bsg-launcher.sh ~/Downloads/BsgLauncher.*.exe /mnt/storage/Games/Tarkov`, then `/mnt/storage/Games/Tarkov/run-bsg-launcher.sh`. After unpacking hits 100%, close BSG Launcher (`pkill -f BsgLauncher.exe`).
+2. **Install SPT 5.0.0:** download `SPTInstaller` from https://github.com/SP-Tushonka/installer/releases, place it in `/mnt/storage/Games/Tarkov/SPT`, and run `./SPTInstaller`.
+3. **Install SPT Control Panel:** run the one-line installer from the top table and press `1` to play.
 
-### 1. Download live Escape from Tarkov
+## Cutting a new release
 
-Download `BsgLauncher.*.exe` from https://www.escapefromtarkov.com/profile in your browser, then run:
-
-```bash
-./scripts/setup-bsg-launcher.sh ~/Downloads/BsgLauncher.*.exe /mnt/storage/Games/Tarkov
-/mnt/storage/Games/Tarkov/run-bsg-launcher.sh
-```
-
-Log in and install Tarkov to the default path inside the prefix (`C:\Battlestate Games\Escape from Tarkov`). When unpacking hits 100% and shows `The required BattlEye service does not exist.`, click OK and close BSG Launcher completely (`pkill -f BsgLauncher.exe`).
-
-### 2. Install SPT 5.0.0
-
-Download the Linux `SPTInstaller` binary from https://github.com/SP-Tushonka/installer/releases, place it in your target SPT folder, and run it:
+GitHub Actions builds Linux, Windows, macOS installers and `ShiftBreak-*.zip` automatically on any `v*` tag:
 
 ```bash
-mkdir -p /mnt/storage/Games/Tarkov/SPT
-cd /mnt/storage/Games/Tarkov/SPT
-./SPTInstaller
+./scripts/release.sh v1.0.0
 ```
-
-Point it to `/mnt/storage/Games/Tarkov/wine-prefix/drive_c/Battlestate Games/Escape from Tarkov` and install SPT 5.0.0.
-
-### 3. Install mods (optional)
-
-Skip this step if you want vanilla SPT 5.0.0 with no mods.
-
-Install the full 24-mod Vanilla++ pack (including Project Fika 3.0.0):
-
-```bash
-./install-modpack.py --spt-dir /mnt/storage/Games/Tarkov/SPT
-```
-
-Install the 23 QoL mods without Project Fika (solo only):
-
-```bash
-./install-modpack.py --spt-dir /mnt/storage/Games/Tarkov/SPT --skip-fika
-```
-
-### 4. Register the unified TUI shortcut
-
-```bash
-./scripts/install-desktop-shortcut.sh /mnt/storage/Games/Tarkov
-```
-
-Open `SPT Tarkov` from your app menu (or run `SPT_BASE_DIR=/mnt/storage/Games/Tarkov ./spt-tui.py`) and press `1` to play. On first launch in `SPT.Launcher.Linux`, pick `GE-Proton11-19-x86_64` and a separate prefix (such as `/mnt/storage/Games/Tarkov/spt-prefix`). Press `F12` in-game to configure mods.
-
-## Optional modpack list (SPT 5.0.0 + Fika 3.0.0)
-
-| Group | Mods |
-| :--- | :--- |
-| Co-op and core | Project Fika 3.0.0 (Client + Server), BigBrain, Parmesan, HandsAreNotBusy |
-| Maps and UI | Dynamic Maps, Better BepInEx, Repair All Equipped |
-| Loot and Flea | Item Valuation, MergeConsumables, Cabinet Looter, Keys In Loot (KIL), Keymaster, Better Flea, Fast Sell In Flea, Hide Locked Flea, Price Index |
-| Weapons and armor | BALL (Better Ammo Loading List), Munitions Expert, Armor Expert, StatTrack |
-| Visuals | Brighter Interiors, BrightLasers, Clean Face Shields, Transparent Sights |
-
-SAIN, Waypoints, Questing Bots, Looting Bots, and SVM are not included yet because they are still on SPT 4.1.x (prior to the SPT 5.0.0 Unity 6 and IL2CPP switch). Check https://sp-mod.com filtered by `5.0.0` as ports land.

@@ -1,0 +1,146 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-shiftbreak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Validate and test ShiftBreak
+        run: |
+          node skills/spt-5-modding/scripts/check-spt-mod.mjs --path mods/ShiftBreak
+          dotnet build mods/ShiftBreak/ShiftBreak.csproj -c Release
+          dotnet test mods/ShiftBreak/ShiftBreak.Tests/ShiftBreak.Tests.csproj -c Release
+
+      - name: Package ShiftBreak zip
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          mkdir -p dist-mod/BepInEx/plugins/ShiftBreak
+          cp mods/ShiftBreak/bin/Release/net10.0/ShiftBreak.dll dist-mod/BepInEx/plugins/ShiftBreak/
+          cp mods/ShiftBreak/bin/Release/net10.0/ShiftBreak.pdb dist-mod/BepInEx/plugins/ShiftBreak/
+          cp mods/ShiftBreak/README.md dist-mod/BepInEx/plugins/ShiftBreak/
+          (cd dist-mod && zip -r "../ShiftBreak-${TAG}-SPT-5.0.zip" BepInEx)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shiftbreak-zip
+          path: ShiftBreak-*-SPT-5.0.zip
+
+  build-control-panel:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-24.04
+            target: linux
+          - platform: windows-latest
+            target: windows
+          - platform: macos-latest
+            target: macos
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux Tauri dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies and build
+        working-directory: app
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Build Tauri bundles
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          includeUpdaterJson: false
+
+      - name: Export raw Linux binary as fallback
+        if: matrix.target == 'linux'
+        run: |
+          mkdir -p linux-out
+          cp app/src-tauri/target/release/spt-control-panel linux-out/spt-control-panel-linux-x86_64
+          find app/src-tauri/target/release/bundle -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*.rpm" \) -exec cp {} linux-out/ \; || true
+
+      - name: Collect Windows installers
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path win-out | Out-Null
+          Get-ChildItem -Path app/src-tauri/target/release/bundle -Recurse -Include *.exe,*.msi | Copy-Item -Destination win-out/
+
+      - name: Collect macOS installers
+        if: matrix.target == 'macos'
+        run: |
+          mkdir -p mac-out
+          find app/src-tauri/target/release/bundle -type f -name "*.dmg" -exec cp {} mac-out/ \; || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: control-panel-${{ matrix.target }}
+          path: |
+            linux-out/*
+            win-out/*
+            mac-out/*
+          if-no-files-found: ignore
+
+  publish-release:
+    needs: [build-shiftbreak, build-control-panel]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          gh release create "$TAG" release-assets/* \
+            --title "SPT Linux Kit ${TAG}" \
+            --generate-notes \
+            --latest || gh release upload "$TAG" release-assets/* --clobber

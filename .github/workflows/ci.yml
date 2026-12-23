@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate-mod-and-skill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run spt-5-modding validator unit tests
+        run: node --test skills/spt-5-modding/scripts/check-spt-mod.test.mjs
+
+      - name: Validate ShiftBreak against SPT 5.0 rules
+        run: node skills/spt-5-modding/scripts/check-spt-mod.mjs --path mods/ShiftBreak
+
+      - name: Build ShiftBreak (Release)
+        run: dotnet build mods/ShiftBreak/ShiftBreak.csproj -c Release
+
+      - name: Run ShiftBreak unit tests
+        run: dotnet test mods/ShiftBreak/ShiftBreak.Tests/ShiftBreak.Tests.csproj -c Release
+
+  check-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install and build frontend
+        working-directory: app
+        run: |
+          bun install --frozen-lockfile
+          bun run build
